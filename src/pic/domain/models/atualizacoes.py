@@ -1,6 +1,6 @@
 """Modelos de domínio do Painel de Atualizações (Busca Individual).
 
-Fonte de dados: ``endpoint_participante_visao_geral_semanal_protocolos`` no
+Fonte de dados: ``endpoint_vg_semanal_protocolos`` no
 data-proxy (PostgREST), com RLS aplicada pelo token do usuário ANTES das
 agregações — todo número sai do mesmo escopo.
 
