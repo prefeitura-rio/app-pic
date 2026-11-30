@@ -33,7 +33,7 @@ CONFIG = PostgrestClientConfig(
     client_secret="pic-secret",
 )
 
-_TABLE = "endpoint_participante_visao_geral_semanal_protocolos"
+_TABLE = "endpoint_vg_semanal_protocolos"
 
 _REF = "2026-11-01"
 _CMP = "2026-10-25"
