@@ -25,6 +25,7 @@ import { DashboardHeader } from "@/app/components/DashboardHeader";
 import { Footer } from "@/app/components/Footer";
 import { MonitoramentoTab } from "@/app/components/MonitoramentoTab";
 import { OverviewTab } from "@/app/components/OverviewTab";
+import { SmeFrozenNotice } from "./SmeFrozenNotice";
 import { ProfessionalTab } from "@/app/components/ProfessionalTab";
 import { TermsDialog } from "@/app/components/TermsDialog";
 import { Button } from "@/app/components/ui/button";
@@ -640,6 +641,15 @@ export function DashboardClient({
 		(currentUser.secretarias_acesso?.length === 3 &&
 			currentUser.secretarias_acesso.every((s) => _ALL_SECRETARIAS.has(s)));
 
+	// Aviso de congelamento da SME: visível apenas para quem tem acesso à
+	// Educação (super admin incluído). Só avalia após o currentUser carregar
+	// para não "piscar" antes de saber as permissões.
+	const canSeeSmeNotice = Boolean(
+		currentUser &&
+			(currentUser.is_super_admin ||
+				currentUser.secretarias_acesso?.includes("SME")),
+	);
+
 	// Force professional tab if user cannot view dashboard.
 	// Ajuste feito durante a renderização (não em um efeito): a própria condição
 	// (`activeTab === "overview"`) deixa de ser verdadeira após o ajuste, então
@@ -986,6 +996,7 @@ export function DashboardClient({
 			<DashboardHeader userInfo={userInfo} />
 
 			<main className="container mx-auto px-6 py-8 flex-1">
+				{canSeeSmeNotice && <SmeFrozenNotice className="mb-6" />}
 				<Tabs
 					value={activeTab}
 					onValueChange={(value) => {

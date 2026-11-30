@@ -44,6 +44,7 @@ import type {
 import { DashboardFilterCard } from "./DashboardFilterCard";
 import { ProtocoloCard } from "./ProtocoloCard";
 import { StatCard } from "./StatCard";
+import { SmeFrozenTooltipIcon } from "./SmeFrozenNotice";
 import { BuscaAtivaVisaoGeralSection } from "./busca-ativa/BuscaAtivaVisaoGeralSection";
 import { DashboardWhatsAppDisparosSection } from "./whatsapp/DashboardWhatsAppDisparosSection";
 
@@ -280,6 +281,7 @@ const OverviewTabComponent = ({
 							<h2 className="text-xl font-bold flex items-center gap-2">
 								<BookOpen className="h-5 w-5 text-amber-600" />
 								Dimensão Educação
+								<SmeFrozenTooltipIcon />
 							</h2>
 							<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 								{protocolosPorSecretaria.SME.map((protocolo) => (
