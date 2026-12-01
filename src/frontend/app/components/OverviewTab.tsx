@@ -44,6 +44,7 @@ import type {
 import { DashboardFilterCard } from "./DashboardFilterCard";
 import { ProtocoloCard } from "./ProtocoloCard";
 import { StatCard } from "./StatCard";
+import { SmeFrozenTooltipIcon } from "./SmeFrozenNotice";
 import { BuscaAtivaVisaoGeralSection } from "./busca-ativa/BuscaAtivaVisaoGeralSection";
 import { DashboardWhatsAppDisparosSection } from "./whatsapp/DashboardWhatsAppDisparosSection";
 
@@ -280,6 +281,7 @@ const OverviewTabComponent = ({
 							<h2 className="text-xl font-bold flex items-center gap-2">
 								<BookOpen className="h-5 w-5 text-amber-600" />
 								Dimensão Educação
+								<SmeFrozenTooltipIcon />
 							</h2>
 							<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 								{protocolosPorSecretaria.SME.map((protocolo) => (
@@ -1045,19 +1047,22 @@ const OverviewTabComponent = ({
 			</div>
 
 			{/* ===================================================================== */}
-			{/* SEÇÃO 8: DISPAROS WHATSAPP (snapshot 240d) */}
-			{/* ===================================================================== */}
-			<DashboardWhatsAppDisparosSection
-				disparos={data.disparos ?? null}
-				loading={loading}
-			/>
-
-			{/* ===================================================================== */}
-			{/* SEÇÃO 9: BUSCA ATIVA */}
+			{/* SEÇÃO 9 (exibida primeiro): BUSCA ATIVA — ordem de exibição pedida
+			    pelo produto (Busca Ativa acima de Disparos); os números 8/9 são
+			    identificadores de feature, não de ordem. */}
 			{/* ===================================================================== */}
 			<BuscaAtivaVisaoGeralSection
 				data={data.busca_ativa}
 				showSMAS={showSMAS}
+				showSMS={showSMS}
+				loading={loading}
+			/>
+
+			{/* ===================================================================== */}
+			{/* SEÇÃO 8: DISPAROS WHATSAPP (snapshot 240d) */}
+			{/* ===================================================================== */}
+			<DashboardWhatsAppDisparosSection
+				disparos={data.disparos ?? null}
 				loading={loading}
 			/>
 		</div>
