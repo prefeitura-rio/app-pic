@@ -705,7 +705,10 @@ const FilterCardComponent = ({
 							onSelect={handleDisparoJornadaUpdate}
 							disabled={loading}
 							placeholder="Campanhas"
-							defaultLabel="Todas as Campanhas"
+							defaultLabel="Selecione a campanha"
+							allOptionLabel="Todas as campanhas"
+							emptyOptionsLabel="Nenhuma campanha disponível"
+							eager
 						/>
 
 						{/* Status do Disparo - Multi-select (liberado após campanha) */}
