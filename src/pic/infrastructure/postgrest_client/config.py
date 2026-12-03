@@ -15,17 +15,17 @@ class PostgrestClientConfig:
     """Everything needed to talk to one data-proxy schema as one Keycloak client."""
 
     base_url: str
-    """data-proxy PostgREST base URL (e.g. https://data-proxy.staging.iplan.dados.rio/)."""
+    """Public project/schema URL or internal PostgREST root, depending on the client."""
 
     schema: str
-    """PostgREST schema to scope every request to (Accept-Profile/Content-Profile)."""
+    """PostgREST profile. Public read routing comes from the project/schema URL."""
 
     token_url: str
     """Keycloak token endpoint for the client_credentials grant."""
 
     client_id: str
     """Keycloak client id. Its role claim determines the Postgres role PostgREST
-    assumes (e.g. policy_writer_<schema>) - see data-proxy/docs/security.md."""
+    assumes. Reader and policy roles use separate clients."""
 
     client_secret: str
 
@@ -33,9 +33,20 @@ class PostgrestClientConfig:
 def load_config() -> PostgrestClientConfig:
     """Build the config from environment variables."""
     return PostgrestClientConfig(
-        base_url=env.DATA_PROXY_API_URL,
+        base_url=f"{env.DATA_PROXY_API_URL.rstrip('/')}/{env.DATA_PROXY_PROJECT}/{env.DATA_PROXY_SCHEMA}/",
         schema=env.DATA_PROXY_SCHEMA,
         token_url=env.DATA_PROXY_TOKEN_URL,
         client_id=env.DATA_PROXY_CLIENT_ID,
         client_secret=env.DATA_PROXY_CLIENT_SECRET,
+    )
+
+
+def load_policy_config() -> PostgrestClientConfig:
+    """Use the internal PostgREST root and dedicated policy credentials."""
+    return PostgrestClientConfig(
+        base_url=env.DATA_PROXY_MANAGEMENT_URL,
+        schema="access",
+        token_url=env.DATA_PROXY_TOKEN_URL,
+        client_id=env.DATA_PROXY_POLICY_CLIENT_ID,
+        client_secret=env.DATA_PROXY_POLICY_CLIENT_SECRET,
     )

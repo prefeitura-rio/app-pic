@@ -15,8 +15,8 @@ from src.pic.infrastructure.postgrest_client.client import PostgrestClient
 from src.pic.infrastructure.postgrest_client.config import PostgrestClientConfig
 
 CONFIG = PostgrestClientConfig(
-    base_url="https://data-proxy.example/",
-    schema="app_pequenos_cariocas",
+    base_url="https://management.example/",
+    schema="access",
     token_url="https://keycloak.example/token",
     client_id="policy-writer",
     client_secret="secret",
@@ -70,14 +70,14 @@ def fake_data_proxy(*, post_status: int = 201, delete_status: int = 204):
 
 def make_sync(handler) -> AccessPolicySync:
     client = PostgrestClient(CONFIG, transport=httpx.MockTransport(handler))
-    return AccessPolicySync(client)
+    return AccessPolicySync(client, project="default")
 
 
 def delete_filter(req: httpx.Request) -> dict[str, str]:
     """Extract the (subject, unit_type, unit_id) filters of a DELETE."""
     return {
         name: req.url.params.get(name)
-        for name in ("subject", "unit_type", "unit_id")
+        for name in ("subject", "scope", "unit_type", "unit_id")
     }
 
 
@@ -91,14 +91,19 @@ async def test_grant_upserts_with_merge_duplicates_and_app_schema_profile():
     assert pushed == [row]
     sent = handler.requests[0]
     assert sent.method == "POST"
-    assert sent.url.path == "/access_policy"
-    assert sent.headers["content-profile"] == "app_pequenos_cariocas"
+    assert sent.url.path == "/policy"
+    assert sent.headers["content-profile"] == "access"
     assert "resolution=merge-duplicates" in sent.headers["prefer"]
-    assert sent.url.params["on_conflict"] == "subject,unit_type,unit_id"
+    assert sent.url.params["on_conflict"] == "subject,scope,unit_type,unit_id"
     payload = json.loads(sent.content)
     assert "schema" not in payload[0]
     assert "is_enabled" not in payload[0]
-    assert payload[0] == {"subject": "12345678900", "unit_type": "cras", "unit_id": "1"}
+    assert payload[0] == {
+        "subject": "12345678900",
+        "scope": "default.app_pequenos_cariocas",
+        "unit_type": "cras",
+        "unit_id": "1",
+    }
 
 
 async def test_revoke_deletes_row_filtered_by_pk():
@@ -115,10 +120,11 @@ async def test_revoke_deletes_row_filtered_by_pk():
     assert pushed == [row]
     sent = handler.requests[0]
     assert sent.method == "DELETE"
-    assert sent.headers["content-profile"] == "app_pequenos_cariocas"
+    assert sent.headers["content-profile"] == "access"
     assert "return=representation" in sent.headers["prefer"]
     assert delete_filter(sent) == {
         "subject": "eq.12345678900",
+        "scope": "eq.default.app_pequenos_cariocas",
         "unit_type": "eq.cras",
         "unit_id": "in.(42)",
     }
@@ -144,6 +150,7 @@ async def test_push_mixes_grants_and_revokes_into_post_and_delete():
     assert all("is_enabled" not in p for p in payload)
     assert delete_filter(delete) == {
         "subject": "eq.12345678900",
+        "scope": "eq.default.app_pequenos_cariocas",
         "unit_type": "eq.escola",
         "unit_id": "in.(2)",
     }
@@ -152,7 +159,7 @@ async def test_push_mixes_grants_and_revokes_into_post_and_delete():
 async def test_grant_push_chunks_by_body_budget(monkeypatch):
     """Grant batches are split by serialized body size (never by row count
     or unit_type), keeping every POST under the data-proxy's body limit."""
-    monkeypatch.setattr(access_policy_sync, "_UPSERT_CHUNK_BYTES", 130)
+    monkeypatch.setattr(access_policy_sync, "_UPSERT_CHUNK_BYTES", 240)
     handler = fake_data_proxy()
     sync = make_sync(handler)
     rows = [grant_row(id=i, unit_id=str(i)) for i in range(1, 6)]
@@ -160,12 +167,12 @@ async def test_grant_push_chunks_by_body_budget(monkeypatch):
     pushed = await sync.push(rows)
 
     assert set(pushed) == set(rows)
-    # ~62 bytes of JSON per row -> two rows per 130-byte chunk.
+    # Scoped payloads fit two rows in each 240-byte chunk.
     assert len(handler.requests) == 3
     for req in handler.requests:
         assert req.method == "POST"
         body = json.loads(req.content)
-        assert sum(len(json.dumps(row)) for row in body) <= 130
+        assert sum(len(json.dumps(row)) for row in body) <= 240
     unit_ids = {
         p["unit_id"] for req in handler.requests for p in json.loads(req.content)
     }
@@ -178,10 +185,7 @@ async def test_revoke_delete_chunks_by_url_budget(monkeypatch):
     monkeypatch.setattr(access_policy_sync, "_DELETE_URL_CHUNK_BYTES", 40)
     handler = fake_data_proxy()
     sync = make_sync(handler)
-    rows = [
-        revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}")
-        for i in range(1, 4)
-    ]
+    rows = [revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}") for i in range(1, 4)]
 
     pushed = await sync.push(rows)
 
@@ -267,7 +271,7 @@ async def test_grant_chunk_failure_pushes_only_successful_chunks(monkeypatch):
     """One failed POST chunk leaves only its own rows unsynced; the
     remaining chunks still complete (the next self-heal retries the failed
     ones)."""
-    monkeypatch.setattr(access_policy_sync, "_UPSERT_CHUNK_BYTES", 130)
+    monkeypatch.setattr(access_policy_sync, "_UPSERT_CHUNK_BYTES", 240)
     statuses = iter([500, 201, 201])
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -296,10 +300,7 @@ async def test_revoke_chunk_failure_leaves_its_rows_unsynced(monkeypatch):
         return httpx.Response(next(statuses))
 
     sync = make_sync(handler)
-    rows = [
-        revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}")
-        for i in range(1, 4)
-    ]
+    rows = [revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}") for i in range(1, 4)]
 
     pushed = await sync.push(rows)
 
@@ -317,7 +318,7 @@ async def test_push_and_mark_synced_stamps_only_the_rows_that_succeeded(monkeypa
         _fake_access_policy_sync_factory([g, r], [g]),
     )
     monkeypatch.setattr(
-        access_policy_sync, "get_postgrest_client", _fake_get_postgrest_client
+        access_policy_sync, "get_policy_postgrest_client", _fake_get_postgrest_client
     )
 
     executed: list = []
@@ -350,7 +351,7 @@ async def test_push_and_mark_synced_does_not_bump_updated_at(monkeypatch):
         _fake_access_policy_sync_factory([g], [g]),
     )
     monkeypatch.setattr(
-        access_policy_sync, "get_postgrest_client", _fake_get_postgrest_client
+        access_policy_sync, "get_policy_postgrest_client", _fake_get_postgrest_client
     )
 
     executed: list = []
@@ -378,7 +379,7 @@ async def test_push_and_mark_synced_is_a_noop_when_nothing_pushed(monkeypatch):
         _fake_access_policy_sync_factory([row], []),
     )
     monkeypatch.setattr(
-        access_policy_sync, "get_postgrest_client", _fake_get_postgrest_client
+        access_policy_sync, "get_policy_postgrest_client", _fake_get_postgrest_client
     )
 
     called = False
@@ -400,7 +401,7 @@ async def test_push_and_mark_synced_swallows_client_init_errors(monkeypatch):
     async def boom():
         raise RuntimeError("data-proxy client unavailable")
 
-    monkeypatch.setattr(access_policy_sync, "get_postgrest_client", boom)
+    monkeypatch.setattr(access_policy_sync, "get_policy_postgrest_client", boom)
 
     # Should not raise.
     await push_and_mark_synced([grant_row()])
@@ -436,4 +437,30 @@ class _FakeSyncer:
 def _fake_access_policy_sync_factory(expected_rows, result):
     """Returns a stand-in for the `AccessPolicySync` class constructor, so
     `push_and_mark_synced` tests don't need a real `PostgrestClient`."""
-    return lambda generic_client: _FakeSyncer(expected_rows, result)
+    return lambda generic_client, *, project: _FakeSyncer(expected_rows, result)
+
+
+async def test_revokes_for_two_local_schemas_keep_their_own_scopes():
+    handler = fake_data_proxy()
+    sync = make_sync(handler)
+    rows = [
+        revoke_row(id=1, schema="first", unit_id="1"),
+        revoke_row(id=2, schema="second", unit_id="1"),
+    ]
+    assert set(await sync.push(rows)) == set(rows)
+    assert {request.url.params["scope"] for request in handler.requests} == {
+        "eq.default.first",
+        "eq.default.second",
+    }
+    assert len(handler.requests) == 2
+
+
+async def test_grants_preserve_local_keys_and_use_explicit_project_scopes():
+    handler = fake_data_proxy()
+    sync = make_sync(handler)
+    rows = [grant_row(id=1, schema="first"), grant_row(id=2, schema="second")]
+    assert set(await sync.push(rows)) == set(rows)
+    payload = json.loads(handler.requests[0].content)
+    assert {item["scope"] for item in payload} == {"default.first", "default.second"}
+    assert [row.schema for row in rows] == ["first", "second"]
+    assert handler.requests[0].url.host == "management.example"

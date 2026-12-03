@@ -25,11 +25,11 @@ from postgrest import (
 
 from src.pic.infrastructure.postgrest_client.auth import (
     ClientCredentialsAuth,
-    user_token_override,
 )
 from src.pic.infrastructure.postgrest_client.config import (
     PostgrestClientConfig,
     load_config,
+    load_policy_config,
 )
 
 
@@ -97,11 +97,11 @@ class PostgrestClient:
         RLS). The ContextVar is per-asyncio-task, so concurrent requests are
         unaffected.
         """
-        reset_token = user_token_override.set(token)
+        reset_token = self._auth.user_token_override.set(token)
         try:
             yield self
         finally:
-            user_token_override.reset(reset_token)
+            self._auth.user_token_override.reset(reset_token)
 
     def rpc(self, func: str, params: dict) -> AsyncRPCFilterRequestBuilder:
         """Call one PostgREST stored procedure (`POST /rpc/<func>`)."""
@@ -133,6 +133,8 @@ class PostgrestClient:
 
 _client: PostgrestClient | None = None
 _init_lock = asyncio.Lock()
+_policy_client: PostgrestClient | None = None
+_policy_init_lock = asyncio.Lock()
 
 
 async def get_postgrest_client() -> PostgrestClient:
@@ -145,9 +147,20 @@ async def get_postgrest_client() -> PostgrestClient:
     return _client
 
 
+async def get_policy_postgrest_client() -> PostgrestClient:
+    """Reuse an internal policy client with its own credentials and token context."""
+    global _policy_client
+    if _policy_client is None:
+        async with _policy_init_lock:
+            if _policy_client is None:
+                _policy_client = PostgrestClient(load_policy_config())
+    return _policy_client
+
+
 async def close_postgrest_client() -> None:
-    """Close the singleton client. Call on app shutdown."""
-    global _client
-    if _client is not None:
-        await _client.aclose()
-        _client = None
+    """Close both pooled clients on application shutdown."""
+    global _client, _policy_client
+    clients = (_client, _policy_client)
+    _client = None
+    _policy_client = None
+    await asyncio.gather(*(client.aclose() for client in clients if client is not None))

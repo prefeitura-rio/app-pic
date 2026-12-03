@@ -26,18 +26,6 @@ from src.pic.infrastructure.postgrest_client.config import PostgrestClientConfig
 # request latency and clock drift between this process and Keycloak.
 _EXPIRY_LEEWAY_SECONDS = 10.0
 
-# Per-request bearer override: when set, `on_request` sends this token instead
-# of the Keycloak client_credentials one. Used by the participant read-path so
-# PostgREST applies row-level security for the *authenticated user* (their JWT
-# carries the `preferred_username`/`schemas` claims the data-proxy RLS reads).
-# ContextVar is isolated per asyncio task, so a user token set inside one
-# request can never leak into another concurrent request. Callers that never
-# set it (rls.access_policy sync, RPCs, tests) keep the default
-# client_credentials behavior unchanged.
-user_token_override: ContextVar[str | None] = ContextVar(
-    "postgrest_user_token_override", default=None
-)
-
 # Used only when a token response omits `expires_in` (should not happen with
 # Keycloak, but avoids caching a token forever if it ever does).
 _DEFAULT_TTL_SECONDS = 60.0
@@ -67,6 +55,9 @@ class ClientCredentialsAuth:
         self._token_url = config.token_url
         self._client_id = config.client_id
         self._client_secret = config.client_secret
+        self.user_token_override: ContextVar[str | None] = ContextVar(
+            "postgrest_user_token_override", default=None
+        )
 
         # Separate client dedicated to the token endpoint - it carries no
         # event hooks of its own, so it can't recurse into these hooks.
@@ -84,7 +75,7 @@ class ClientCredentialsAuth:
         the authenticated end user; falls back to the Keycloak
         client_credentials token otherwise.
         """
-        override = user_token_override.get()
+        override = self.user_token_override.get()
         token = override if override is not None else await self._get_token()
         request.headers["Authorization"] = f"Bearer {token}"
 

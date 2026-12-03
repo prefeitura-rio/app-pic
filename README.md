@@ -351,6 +351,38 @@ Requer `roles/cloudsql.client` no projeto `rj-iplanrio-dia` pra sua conta `gclou
 Com o proxy rodando, `src/config/.env` ja aponta pra ele
 (`APP_PIC_PG_HOST=localhost`, `APP_PIC_PG_PORT=5432`).
 
+### Compatibilidade com o Data Proxy por projeto
+
+As leituras usam `DATA_PROXY_API_URL/<projeto>/<schema-curto>/<tabela>`.
+Configure `DATA_PROXY_API_URL` como a origem pública, sem acrescentar o prefixo.
+`DATA_PROXY_PROJECT` é obrigatório. `DATA_PROXY_SCHEMA` continua com o nome curto e com a chave das políticas locais.
+Não substitua essa chave por `projeto__schema`, não renomeie schemas locais e não altere datasets BigQuery.
+
+As escritas de políticas usam outro cliente, na raiz interna de `DATA_PROXY_MANAGEMENT_URL`, com o profile `access` e a tabela `policy`.
+O proxy público não aceita esse profile. O backend precisa alcançar o PostgREST interno.
+Configure `DATA_PROXY_POLICY_CLIENT_ID` e `DATA_PROXY_POLICY_CLIENT_SECRET` no gerenciador de segredos.
+As credenciais `DATA_PROXY_CLIENT_ID` e `DATA_PROXY_CLIENT_SECRET` ficam exclusivas das leituras de serviço.
+Os dois clientes usam `DATA_PROXY_TOKEN_URL`, mas não compartilham tokens, credenciais ou contexto de usuário.
+
+O serviço de leitura precisa de `read_api` e das concessões por linha previstas para ele.
+O serviço de políticas precisa das permissões de `dp_policy`, restritas ao projeto e schema do app.
+`dp_policy` não concede leitura de dados. Não use `dp_admin` para substituir a separação.
+O token da pessoa continua prioritário nas leituras. Configure o identificador da política conforme o claim que o schema usa.
+
+O provedor de identidade controla os claims de usuários e serviços:
+
+- `project`: string com o projeto configurado;
+- `schemas`: array de nomes curtos, sem `projeto.schema` ou `projeto__schema`;
+- `role`: papel com as permissões necessárias.
+
+O claim antigo `projects` e `schemas` em texto não são válidos. O app não altera tokens assinados.
+Cada política remota inclui `scope=projeto.schema`, inclusive nas revogações e na chave de conflito.
+As linhas locais e seus IDs permanecem intactos. A sincronização mantém o comportamento best-effort e só confirma os lotes bem-sucedidos.
+
+Antes de implantar, confirme o projeto e schema na configuração do Data Proxy.
+Coordene a atualização do Data Proxy, os mappers, os novos segredos do backend e a renovação das sessões.
+Configure ambientes, mappers e valores de segredos separadamente. Veja [Data Proxy PR 58](https://github.com/prefeitura-rio/data-proxy/pull/58).
+
 ### Comandos
 
 ```bash

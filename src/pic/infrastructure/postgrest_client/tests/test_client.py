@@ -240,3 +240,95 @@ async def test_filtro_com_espaco_vai_como_porcento_20():
     assert b"eq.Senador%20Camar%C3%A1" in sent.url.query
 
     await client.aclose()
+
+
+async def test_reader_config_builds_a_project_schema_url(monkeypatch):
+    from src.config import env
+    from src.pic.infrastructure.postgrest_client.config import load_config
+
+    monkeypatch.setattr(env, "DATA_PROXY_PROJECT", "alpha", raising=False)
+    monkeypatch.setattr(env, "DATA_PROXY_SCHEMA", "items")
+    monkeypatch.setattr(env, "DATA_PROXY_API_URL", "https://data-proxy.example/")
+    handler = fake_data_proxy()
+    client = PostgrestClient(load_config(), transport=httpx.MockTransport(handler))
+    async with client.with_user_token("good-token"):
+        await client.table("records").select("id").execute()
+    assert handler.requests[0].url.path == "/alpha/items/records"
+    await client.aclose()
+
+
+async def test_reader_token_does_not_override_policy_credentials():
+    from dataclasses import replace
+
+    requests = []
+
+    async def handler(request):
+        if request.url.host == "keycloak.example":
+            return httpx.Response(
+                200, json={"access_token": "policy-token", "expires_in": 3600}
+            )
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    reader = PostgrestClient(CONFIG, transport=httpx.MockTransport(handler))
+    writer = PostgrestClient(
+        replace(
+            CONFIG,
+            base_url="https://management.example/",
+            schema="access",
+            client_id="policy-writer",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+    async with reader.with_user_token("user-token"):
+        await reader.table("records").select("id").execute()
+        await writer.table("policy").select("scope").execute()
+    assert requests[0].headers["authorization"] == "Bearer user-token"
+    assert requests[1].headers["authorization"] == "Bearer policy-token"
+    assert requests[1].url.host == "management.example"
+    assert requests[1].headers["accept-profile"] == "access"
+    await reader.aclose()
+    await writer.aclose()
+
+
+async def test_policy_config_uses_internal_endpoint_and_dedicated_credentials(
+    monkeypatch,
+):
+    from src.config import env
+    from src.pic.infrastructure.postgrest_client.config import load_policy_config
+
+    monkeypatch.setattr(env, "DATA_PROXY_MANAGEMENT_URL", "https://management.example/")
+    monkeypatch.setattr(env, "DATA_PROXY_POLICY_CLIENT_ID", "policy-writer")
+    monkeypatch.setattr(
+        env, "DATA_PROXY_POLICY_CLIENT_SECRET", "synthetic-policy-secret"
+    )
+    config = load_policy_config()
+    assert config.base_url == "https://management.example/"
+    assert config.schema == "access"
+    assert config.client_id == "policy-writer"
+    assert config.client_secret == "synthetic-policy-secret"
+
+
+async def test_shutdown_closes_both_singletons(monkeypatch):
+    from dataclasses import replace
+
+    monkeypatch.setattr(client_module, "load_config", lambda: CONFIG)
+    monkeypatch.setattr(
+        client_module,
+        "load_policy_config",
+        lambda: replace(
+            CONFIG, schema="access", base_url="https://management.example/"
+        ),
+    )
+    await close_postgrest_client()
+    reader = await get_postgrest_client()
+    writer = await client_module.get_policy_postgrest_client()
+    assert reader is not writer
+    assert writer is await client_module.get_policy_postgrest_client()
+    await close_postgrest_client()
+    assert reader._http_client.is_closed
+    assert writer._http_client.is_closed
+    assert reader._auth._token_http_client.is_closed
+    assert writer._auth._token_http_client.is_closed
+    assert client_module._client is None
+    assert client_module._policy_client is None
