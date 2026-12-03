@@ -10,7 +10,8 @@ import {
 	Search,
 	Users,
 } from "lucide-react";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import type { ElementRef } from "react";
 import { useAnonymizeData } from "@/app/hooks/useAnonymizeData";
 import { Badge } from "@/app/components/ui/badge";
 import { CartaoPicBadge } from "@/app/components/CartaoPicBadge";
@@ -83,6 +84,56 @@ const renderGrupoCompleto = (grupo?: string) => {
 		return `${grupoBase} • Bolsa Família`;
 	}
 	return grupoBase;
+};
+
+type GrupoFamiliar = "crianca" | "gestante" | "puerpera" | null;
+
+// Classifica o `grupo` para decidir o vínculo familiar exibido no detalhe.
+// Espelha `participant_family.classify_group` do backend (tolerante a caixa
+// e a sufixos de programa, ex.: "Criança BF").
+const classificarGrupo = (grupo?: string): GrupoFamiliar => {
+	if (!grupo) return null;
+	const lower = grupo.trim().toLowerCase();
+	if (lower.includes("puérper") || lower.includes("puerper")) {
+		return "puerpera";
+	}
+	if (lower.includes("gestante") || lower.includes("grávid") || lower.includes("gravida")) {
+		return "gestante";
+	}
+	if (lower.includes("crian")) return "crianca";
+	return null;
+};
+
+// Link de parente (mãe/filho): navega o modal para o detalhe do parente.
+const ParticipanteLink = ({
+	id,
+	nome,
+	tooltip,
+	onNavigate,
+}: {
+	id: string;
+	nome: string;
+	tooltip: string;
+	onNavigate: (id: string) => void;
+}) => {
+	return (
+		<TooltipProvider>
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<button
+						type="button"
+						onClick={() => onNavigate(id)}
+						className="font-medium text-primary underline underline-offset-2 hover:opacity-80 transition-opacity text-left wrap-break-word cursor-pointer"
+					>
+						{nome}
+					</button>
+				</TooltipTrigger>
+				<TooltipContent>
+					<p className="text-xs font-medium">{tooltip}</p>
+				</TooltipContent>
+			</Tooltip>
+		</TooltipProvider>
+	);
 };
 
 // Componente helper para exibir equipamento com badge de origem
@@ -267,8 +318,12 @@ interface ProfessionalTabProps {
 	onPageChange: (page: number) => void;
 	onRowClick: (idMembroFamilia: string) => void;
 	onCloseDetail: () => void;
+	onNavigateDetail: (idMembroFamilia: string) => void;
 	selectedParticipant: Participante | null;
 	detailLoading: boolean;
+	detailError?: boolean;
+	detailOpen?: boolean;
+	canGoBack?: boolean;
 	onRefresh?: () => void;
 	onDownload?: () => void;
 	onDownloadBuscaAtiva?: () => void;
@@ -296,8 +351,12 @@ const ProfessionalTabComponent = ({
 	onPageChange,
 	onRowClick,
 	onCloseDetail,
+	onNavigateDetail,
 	selectedParticipant,
 	detailLoading,
+	detailError = false,
+	detailOpen = false,
+	canGoBack = false,
 	onRefresh,
 	onDownload,
 	onDownloadBuscaAtiva,
@@ -372,6 +431,41 @@ const ProfessionalTabComponent = ({
 		},
 		[],
 	);
+
+	// ── Vínculo familiar (mãe/filhos) ──
+	const grupoFamiliar = classificarGrupo(selectedParticipant?.grupo);
+	const nomeMae = selectedParticipant?.nome_mae ?? null;
+	const criancas = (selectedParticipant?.criancas ?? []).filter(
+		(crianca) => crianca?.id_membro_familia && crianca?.nome,
+	);
+
+	const formatarDataGrupoMae = (value?: string | null): string | null => {
+		if (!value) return null;
+		return isAnonymized ? maskDate(value) : formatDateOnly(value);
+	};
+	const periodoInicio = formatarDataGrupoMae(
+		selectedParticipant?.grupo_mae_data_inicio,
+	);
+	const periodoFim = formatarDataGrupoMae(selectedParticipant?.grupo_mae_data_fim);
+	const periodoGrupoMae =
+		!periodoInicio && !periodoFim
+			? "-"
+			: periodoInicio && periodoFim
+				? `${periodoInicio} - ${periodoFim}`
+				: (periodoInicio ?? periodoFim);
+
+	// Rótulo segue o grupo (não a quantidade de datas); só o valor varia
+	// conforme as datas preenchidas.
+	const labelPeriodo =
+		grupoFamiliar === "gestante"
+			? "Período no grupo de Gestante"
+			: "Período no grupo de Gestante/Puérpera";
+
+	// Ao trocar de perfil (navegação mãe/filho), o scroll do modal volta ao topo.
+	const dialogContentRef = useRef<ElementRef<typeof DialogContent>>(null);
+	useEffect(() => {
+		dialogContentRef.current?.scrollTo({ top: 0 });
+	}, [selectedParticipant?.id_membro_familia]);
 
 	return (
 		<div className="space-y-6">
@@ -567,14 +661,37 @@ const ProfessionalTabComponent = ({
 
 			{/* Modal de Detalhamento */}
 			<Dialog
-				open={!!selectedParticipant || detailLoading}
+				open={detailOpen}
 				onOpenChange={(open) => {
 					if (!open) onCloseDetail();
 				}}
 			>
-				<DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+				<DialogContent
+					ref={dialogContentRef}
+					className="max-w-5xl max-h-[90vh] overflow-y-auto"
+				>
 					<DialogHeader>
 						<DialogTitle className="text-2xl flex items-center gap-2">
+							{canGoBack && (
+								<TooltipProvider>
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												className="-ml-2 text-muted-foreground"
+												aria-label="Voltar"
+												onClick={onCloseDetail}
+											>
+												<ChevronLeft className="h-5 w-5" />
+											</Button>
+										</TooltipTrigger>
+										<TooltipContent>
+											<p className="text-xs font-medium">Voltar</p>
+										</TooltipContent>
+									</Tooltip>
+								</TooltipProvider>
+							)}
 							<Eye className="h-6 w-6 text-primary" />
 							Detalhamento Individual
 						</DialogTitle>
@@ -597,7 +714,11 @@ const ProfessionalTabComponent = ({
 							<Skeleton className="h-40" />
 						</div>
 					) : selectedParticipant ? (
-						<Tabs defaultValue="detalhamento" className="mt-4">
+						<Tabs
+							key={selectedParticipant.id_membro_familia ?? "detail"}
+							defaultValue="detalhamento"
+							className="mt-4"
+						>
 							<TabsList>
 								<TabsTrigger value="detalhamento">
 									Dados e Protocolos
@@ -711,6 +832,61 @@ const ProfessionalTabComponent = ({
 													: "NÃO DECLARADO"}
 											</p>
 										</div>
+
+										{/* ── Vínculo familiar (mãe/filhos) ── */}
+										{grupoFamiliar !== "gestante" &&
+											grupoFamiliar !== "puerpera" &&
+											selectedParticipant.id_membro_familia_mae &&
+											nomeMae && (
+												<div>
+													<p className="text-sm text-muted-foreground">
+														Nome da mãe
+													</p>
+													<ParticipanteLink
+														id={selectedParticipant.id_membro_familia_mae}
+														nome={isAnonymized ? maskName(nomeMae) : nomeMae}
+														tooltip="Clique para ir ao detalhamento da mãe"
+														onNavigate={onNavigateDetail}
+													/>
+												</div>
+											)}
+										{(grupoFamiliar === "gestante" ||
+											grupoFamiliar === "puerpera") && (
+											<>
+												<div>
+													<p className="text-sm text-muted-foreground">
+														{grupoFamiliar === "gestante"
+															? "Crianças registradas no programa"
+															: "Nome da criança registrada no programa"}
+													</p>
+													{criancas.length > 0 ? (
+														<div className="flex flex-col items-start gap-0.5">
+															{criancas.map((crianca) => (
+																<ParticipanteLink
+																	key={crianca.id_membro_familia}
+																	id={crianca.id_membro_familia!}
+																	nome={
+																		isAnonymized
+																			? maskName(crianca.nome!)
+																			: crianca.nome!
+																	}
+																	tooltip="Clique para ir ao detalhamento da criança"
+																	onNavigate={onNavigateDetail}
+																/>
+															))}
+														</div>
+													) : (
+														<p className="font-medium">-</p>
+													)}
+												</div>
+												<div>
+													<p className="text-sm text-muted-foreground">
+														{labelPeriodo}
+													</p>
+													<p className="font-medium">{periodoGrupoMae}</p>
+												</div>
+											</>
+										)}
 									</div>
 
 									{/* ── Seção 2: Localização & Contato ── */}
@@ -1359,6 +1535,21 @@ const ProfessionalTabComponent = ({
 								/>
 							</TabsContent>
 						</Tabs>
+					) : detailError ? (
+						<div className="space-y-3 mt-6 py-10 text-center">
+							<p className="text-lg font-medium">
+								Não foi possível carregar o detalhamento
+							</p>
+							<p className="text-sm text-muted-foreground">
+								Verifique sua conexão e tente novamente.
+							</p>
+							<div className="flex justify-center">
+								<Button variant="outline" size="sm" onClick={onCloseDetail}>
+									<ChevronLeft className="h-4 w-4 mr-1" />
+									Voltar
+								</Button>
+							</div>
+						</div>
 					) : null}
 				</DialogContent>
 			</Dialog>

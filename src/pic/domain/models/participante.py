@@ -9,6 +9,13 @@ from src.pic.domain.models.endereco import EnderecoSMS
 from src.pic.domain.models.protocolo import ProtocoloListagemItem
 
 
+class CriancaVinculo(BaseModel):
+    """Filho (criança) vinculado a uma gestante/puérpera via `id_membro_familia_mae`."""
+
+    id_membro_familia: str | None = None
+    nome: str | None = None
+
+
 class ParticipanteListItem(BaseModel):
     id_familia: str | None = None
     id_membro_familia: str | None = None
@@ -37,6 +44,18 @@ class Participante(BaseModel):
             try:
                 return json.loads(v)
             except (json.JSONDecodeError, ValueError):
+                return None
+        return v
+
+    @field_validator("grupo_mae_data_inicio", "grupo_mae_data_fim", mode="before")
+    @classmethod
+    def parse_grupo_mae_data(cls, v: object) -> object:
+        """Tolera strings ISO de date e datetime; valor inválido vira `None`
+        (dado auxiliar — nunca deve derrubar o detalhe)."""
+        if isinstance(v, str):
+            try:
+                return date.fromisoformat(v)
+            except ValueError:
                 return None
         return v
 
@@ -97,3 +116,13 @@ class Participante(BaseModel):
     protocolo_listagem: list[ProtocoloListagemItem] | None = None
     disparos: list[Disparo] | None = None
     busca_ativa: list[BuscaAtivaEvento] | None = None
+
+    # Vínculo familiar (endpoint_participante_protocolos_wide):
+    # `id_membro_familia_mae` + período no grupo de gestante/puérpera vêm
+    # direto da linha; `nome_mae`/`criancas` são resolvidos pelo repositório
+    # (best-effort, mesma RLS do detalhe) e omitidos quando irresolvíveis.
+    id_membro_familia_mae: str | None = None
+    grupo_mae_data_inicio: date | None = None
+    grupo_mae_data_fim: date | None = None
+    nome_mae: str | None = None
+    criancas: list[CriancaVinculo] | None = None
