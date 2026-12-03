@@ -101,13 +101,13 @@ class User(Base):
 
 
 class PolicyRow(Base):
-    """Local mirror of one row of data-proxy's `rls.access_policy`.
+    """Local policy row mapped to `access.policy` with the configured project.
 
     Postgres local is the write of record — see plan.md section 5.
     `metadata` is intentionally not mirrored here; we never use it. Never
     hard-deleted locally (append-only): revoking a grant sets
     `is_enabled=false`, and `AccessPolicySync` translates that into a hard
-    `DELETE` on the data-proxy, whose `access_policy` no longer has an
+    `DELETE` on the data-proxy, whose `access.policy` has no
     `is_enabled` column (see plan.md section 3.3).
     """
 
@@ -128,7 +128,9 @@ class PolicyRow(Base):
     # and only exists so an in-memory sqlite engine can be used in tests
     # (see repositories/tests/test_hybrid_admin.py) without a real Postgres.
     id: Mapped[int] = mapped_column(
-        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
     )
 
     schema: Mapped[str] = mapped_column(String, nullable=False)
@@ -136,7 +138,7 @@ class PolicyRow(Base):
 
     # Always false: the data-proxy no longer has this column.
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Local soft-delete flag (the data-proxy's `access_policy` no longer has
+    # Local soft-delete flag (the data-proxy's `access.policy` has no
     # this column): `false` means the sync must DELETE the corresponding row
     # there — see `AccessPolicySync`.
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

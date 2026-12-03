@@ -1,7 +1,7 @@
-"""Sync of local `policy` rows into the data-proxy's `access_policy`.
+"""Sync of local `policy` rows into the data-proxy's `access.policy`.
 
 Domain-specific on top of `postgrest_client` (which knows nothing about
-`access_policy`'s columns). See plan.md sections 3.3, 5.
+`access.policy`'s columns). See plan.md sections 3.3, 5.
 
 Write order: Postgres local is always the write of record (see
 `HybridAdminRepository`); this module is only ever called *after* a local
@@ -10,18 +10,18 @@ caller — never propagated to the admin request. A row that fails to sync
 here is retried later by the login-time self-heal (`GET /admin/me`), driven
 by `PolicyRow.synced_at`.
 
-Two write shapes, mirroring the current `access_policy` schema (which no
+Two write shapes, mirroring the current `access.policy` schema (which no
 longer has an `is_enabled` column — see plan.md section 3.3):
 
 - Grant (`is_enabled=true`): idempotent upsert (`POST` with
   `Prefer: resolution=merge-duplicates` and
-  `on_conflict=subject,unit_type,unit_id`). Batches are split only by
+  `on_conflict=subject,scope,unit_type,unit_id`). Batches are split only by
   serialized body size (`_UPSERT_CHUNK_BYTES`), so neither nginx's
   request-line limit (the historical 414) nor its default 1MB body limit is
   ever hit.
 - Revoke (`is_enabled=false`): hard `DELETE` — a disabled row must
   disappear from the table, since the RLS check just sees what exists.
-  Revokes are grouped by (subject, unit_type) and sent as
+  Revokes are grouped by (schema, subject, unit_type) and sent as
   `DELETE ...&unit_id=in.(...)`, chunked by URL-encoded byte budget
   (`_DELETE_URL_CHUNK_BYTES`): a grant set with thousands of unit ids
   (e.g. every school) stays well under nginx's request-line limit across a
@@ -40,22 +40,18 @@ from postgrest import AsyncPostgrestClient
 from postgrest.types import ReturnMethod
 from sqlalchemy import update
 
+from src.config import env
 from src.pic.infrastructure.db.engine import get_session
 from src.pic.infrastructure.db.models import PolicyRow
 from src.pic.infrastructure.postgrest_client.client import (
     PostgrestClient,
-    get_postgrest_client,
+    get_policy_postgrest_client,
 )
 from src.utils.log import logger
 
-# `access_policy` table in the data-proxy. The schema routing is determined
-# by the Content-Profile header, which matches the configured data schema
-# (config.PostgrestClientConfig.schema, e.g. `app_pequenos_cariocas`).
-ACCESS_POLICY_TABLE = "access_policy"
-
-# Unique constraint on `access_policy` (and on the local mirror `policy`)
-# — see plan.md section 3.3.
-ON_CONFLICT_COLUMNS = "subject,unit_type,unit_id"
+# Centralized exact grants belong to one explicit logical scope.
+ACCESS_POLICY_TABLE = "policy"
+ON_CONFLICT_COLUMNS = "subject,scope,unit_type,unit_id"
 
 # Max JSON body size per upsert `POST`. The nginx in front of the data-proxy
 # applies its default `client_max_body_size` (1MB); this leaves headroom for
@@ -94,12 +90,12 @@ def _upsert_chunks(
 
 
 def _revoke_chunks(rows: list[PolicyRow]) -> list[list[PolicyRow]]:
-    """Split revokes into `DELETE` batches: grouped by (subject, unit_type),
+    """Split revokes into `DELETE` batches: grouped by (schema, subject, unit_type),
     then chunked so each request's `unit_id=in.(...)` filter value stays
     under `_DELETE_URL_CHUNK_BYTES` of URL-encoded bytes."""
-    by_group: dict[tuple[str, str], list[PolicyRow]] = {}
+    by_group: dict[tuple[str, str, str], list[PolicyRow]] = {}
     for row in rows:
-        by_group.setdefault((row.subject, row.unit_type), []).append(row)
+        by_group.setdefault((row.schema, row.subject, row.unit_type), []).append(row)
 
     chunks: list[list[PolicyRow]] = []
     for group_rows in by_group.values():
@@ -120,12 +116,11 @@ def _revoke_chunks(rows: list[PolicyRow]) -> list[list[PolicyRow]]:
 
 
 class AccessPolicySync:
-    """Best-effort push of local `policy` rows into `access_policy`."""
+    """Best-effort push of local `policy` rows into `access.policy`."""
 
-    def __init__(self, generic_client: PostgrestClient) -> None:
-        self._client: AsyncPostgrestClient = generic_client.for_schema(
-            generic_client._config.schema
-        )
+    def __init__(self, generic_client: PostgrestClient, *, project: str) -> None:
+        self._project = project
+        self._client: AsyncPostgrestClient = generic_client.for_schema("access")
 
     async def push(self, rows: list[PolicyRow]) -> list[PolicyRow]:
         """Push every row's current state to the data-proxy, best-effort.
@@ -133,7 +128,7 @@ class AccessPolicySync:
         Grants (`is_enabled=true`) are upserted (payload without any
         `is_enabled` field — the column no longer exists), in as few `POST`
         batches as `_UPSERT_CHUNK_BYTES` allows. Revokes (`is_enabled=false`)
-        are hard-deleted, grouped by (subject, unit_type) and chunked by
+        are hard-deleted, grouped by (schema, subject, unit_type) and chunked by
         URL-encoded filter size — never one request per row and never a
         filter big enough to overflow nginx's request-line limit (the
         historical 414). Returns the subset of `rows` confirmed pushed;
@@ -172,6 +167,7 @@ class AccessPolicySync:
         grant_payloads = [
             {
                 "subject": row.subject,
+                "scope": f"{self._project}.{row.schema}",
                 "unit_type": row.unit_type,
                 "unit_id": row.unit_id,
             }
@@ -185,7 +181,9 @@ class AccessPolicySync:
             subject = chunk_rows[0].subject
             unit_type = chunk_rows[0].unit_type
             unit_ids = [row.unit_id for row in chunk_rows]
-            if await self._delete(subject, unit_type, unit_ids):
+            if await self._delete(
+                f"{self._project}.{chunk_rows[0].schema}", subject, unit_type, unit_ids
+            ):
                 pushed.extend(chunk_rows)
 
         return pushed
@@ -205,7 +203,7 @@ class AccessPolicySync:
         return True
 
     async def _delete(
-        self, subject: str, unit_type: str, unit_ids: list[str]
+        self, scope: str, subject: str, unit_type: str, unit_ids: list[str]
     ) -> bool:
         # `return=representation` on purpose: the data-proxy staging hangs
         # on DELETEs that answer with the default minimal/204 path (observed
@@ -217,6 +215,7 @@ class AccessPolicySync:
                 self._client.from_(ACCESS_POLICY_TABLE)
                 .delete(returning=ReturnMethod.representation)
                 .eq("subject", subject)
+                .eq("scope", scope)
                 .eq("unit_type", unit_type)
                 .in_("unit_id", unit_ids)
                 .execute()
@@ -244,8 +243,10 @@ async def push_and_mark_synced(rows: list[PolicyRow]) -> None:
         return
 
     try:
-        client = await get_postgrest_client()
-        pushed = await AccessPolicySync(client).push(rows)
+        client = await get_policy_postgrest_client()
+        pushed = await AccessPolicySync(client, project=env.DATA_PROXY_PROJECT).push(
+            rows
+        )
     except Exception:
         logger.exception("Falha ao inicializar sync com access_policy")
         return

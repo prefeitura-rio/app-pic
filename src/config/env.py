@@ -56,7 +56,9 @@ USE_LOCAL_API = (
 RMI_ISSUER = getenv_or_action(env_name="RMI_ISSUER", action="raise")
 RMI_AUDIENCE = getenv_or_action(env_name="RMI_AUDIENCE", action="raise")
 
-PIC_TEAM_GROUP = getenv_or_action(env_name="PIC_TEAM_GROUP", default="pic", action="raise")
+PIC_TEAM_GROUP = getenv_or_action(
+    env_name="PIC_TEAM_GROUP", default="pic", action="raise"
+)
 # JWKS URL with fallback to standard Keycloak endpoint
 RMI_JWKS_URL = getenv_or_action(
     env_name="RMI_JWKS_URL",
@@ -94,7 +96,7 @@ APP_PIC_PG_PW = getenv_or_action(env_name="APP_PIC_PG_PW", action="raise")
 # para schemas diferentes (ex: "staging"/"prod") via configuração de deploy.
 APP_PIC_PG_SCHEMA = getenv_or_action(env_name="APP_PIC_PG_SCHEMA", action="raise")
 
-# data-proxy (PostgREST) — writes to rls.access_policy for RLS enforcement.
+# Data Proxy: leituras públicas e gestão interna de políticas usam clientes separados.
 DATA_PROXY_API_URL = getenv_or_action(env_name="DATA_PROXY_API_URL", action="raise")
 DATA_PROXY_SCHEMA = getenv_or_action(
     env_name="DATA_PROXY_SCHEMA", default="app_pequenos_cariocas", action="raise"
@@ -104,3 +106,14 @@ DATA_PROXY_CLIENT_SECRET = getenv_or_action(
     env_name="DATA_PROXY_CLIENT_SECRET", action="raise"
 )
 DATA_PROXY_TOKEN_URL = getenv_or_action(env_name="DATA_PROXY_TOKEN_URL", action="raise")
+
+DATA_PROXY_PROJECT = getenv_or_action(env_name="DATA_PROXY_PROJECT", action="raise")
+DATA_PROXY_MANAGEMENT_URL = getenv_or_action(
+    env_name="DATA_PROXY_MANAGEMENT_URL", action="raise"
+)
+DATA_PROXY_POLICY_CLIENT_ID = getenv_or_action(
+    env_name="DATA_PROXY_POLICY_CLIENT_ID", action="raise"
+)
+DATA_PROXY_POLICY_CLIENT_SECRET = getenv_or_action(
+    env_name="DATA_PROXY_POLICY_CLIENT_SECRET", action="raise"
+)
