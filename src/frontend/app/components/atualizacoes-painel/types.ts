@@ -11,7 +11,7 @@
  * semanal é domingo): as ISO week-starts são domingos.
  */
 
-/** Janela de comparação selecionável (1 | 2 | 4 semanas) — default 4. */
+/** Janela de comparação selecionável (1 | 2 | 4 semanas) - default 1. */
 export type JanelaComparacao = 1 | 2 | 4;
 
 /** Variação na janela escolhida (W−1 × W−(N+1)). `tone` é SEMÂNTICO — nunca derivar do sinal. */

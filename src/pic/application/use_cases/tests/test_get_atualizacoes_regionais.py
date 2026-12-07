@@ -552,6 +552,7 @@ class TestJanela:
             permissions=_super_admin(),
             user_token="token",
             user_id="x",
+            semanas_comparacao=4,
         )
         assert result.meta.semana_referencia == _CMP
         # comparação = 4 semanas antes (2026-09-27) — sem dados → sem comparativo
@@ -722,7 +723,7 @@ class TestSeletorJanela:
         assert repo.calls["q2"][0]["semanas"] == [_W3, _REF]
 
     @pytest.mark.asyncio
-    async def test_n4_eh_o_padrao(self):
+    async def test_n4_janela_completa(self):
         repo = FakeRepo(q1=_q1_rows(), q2=_q2_rows(), q3=_q3_rows())
         uc, _ = _make_uc(repo)
         result = await _execute(uc)
@@ -731,6 +732,23 @@ class TestSeletorJanela:
         assert [p.semana for p in result.data.irregulares.serie] == [
             _W4, _W3, _CMP, _REF,
         ]
+
+    @pytest.mark.asyncio
+    async def test_default_eh_n1(self):
+        # Sem `semanas_comparacao`, o use case usa o padrão 1 (W-1 vs W-2).
+        repo = FakeRepo(q1=_q1_rows(), q2=_q2_rows(), q3=_q3_rows())
+        uc, _ = _make_uc(repo)
+        result = await uc.execute(
+            camada="cas",
+            regiao="01ª CAS",
+            permissions=_super_admin(),
+            user_token="token",
+            user_id="00000000000",
+            semana=_REF,
+        )
+        assert result.meta.semanas_comparacao == 1
+        assert result.meta.semana_comparacao == _CMP
+        assert [p.semana for p in result.data.irregulares.serie] == [_CMP, _REF]
 
     @pytest.mark.asyncio
     async def test_n_invalido_raises(self):

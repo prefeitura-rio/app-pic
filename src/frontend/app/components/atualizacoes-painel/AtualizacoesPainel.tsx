@@ -22,9 +22,9 @@ const CHAVE_SEMANA_VISTA = "atualizacoes-painel:semana-vista";
  *
  * - Busca o endpoint SEM camada/região: o painel segue os ACESSOS do usuário
  *   (a RLS do data-proxy define o recorte) — sem acoplar aos filtros da busca.
- * - Seletor de janela de comparação (1 | 2 | 4 semanas, default 4): muda a
- *   query key; `keepPreviousData` mantém os números atuais enquanto a nova
- *   janela carrega (sem piscar o esqueleto).
+ * - Seletor de janela de comparação (1 | 2 | 4 semanas, default 1 = semana
+ *   anterior): muda a query key; `keepPreviousData` mantém os números atuais
+ *   enquanto a nova janela carrega (sem piscar o esqueleto).
  * - Gate no cliente é só o flag da resposta: `can_view_atualizacoes=false`
  *   → não renderiza nada (§10).
  * - Estado inicial FECHADO; `data=null` → barra "Sem indicadores para esta
@@ -32,8 +32,8 @@ const CHAVE_SEMANA_VISTA = "atualizacoes-painel:semana-vista";
  */
 export function AtualizacoesPainel() {
 	const [aberto, setAberto] = useState(false);
-	const [badgeNovo, setBadgeNovo] = useState(false);
-	const [janelaComparacao, setJanelaComparacao] = useState<JanelaComparacao>(4);
+	const [badgeDadosAtualizados, setBadgeDadosAtualizados] = useState(false);
+	const [janelaComparacao, setJanelaComparacao] = useState<JanelaComparacao>(1);
 
 	const { data, isFetching } = useQuery({
 		queryKey: ["atualizacoes-regionais", janelaComparacao],
@@ -44,10 +44,10 @@ export function AtualizacoesPainel() {
 		refetchOnWindowFocus: false,
 	});
 
-	// NOVO: aparece quando a semana de referência muda; some no 2º acesso com
-	// a mesma semana. Leitura no useEffect (evita mismatch de hidratação —
-	// §2.4); o setState é deferido para depois do efeito (sincroniza só o
-	// sistema externo — localStorage).
+	// DADOS ATUALIZADOS: aparece quando a semana de referência muda; some no
+	// 2º acesso com a mesma semana. Leitura no useEffect (evita mismatch de
+	// hidratação — §2.4); o setState é deferido para depois do efeito
+	// (sincroniza só o sistema externo — localStorage).
 	useEffect(() => {
 		const semana = data?.meta.semana_referencia;
 		if (!semana) {
@@ -55,7 +55,7 @@ export function AtualizacoesPainel() {
 		}
 		const vista = localStorage.getItem(CHAVE_SEMANA_VISTA);
 		localStorage.setItem(CHAVE_SEMANA_VISTA, semana);
-		queueMicrotask(() => setBadgeNovo(vista !== semana));
+		queueMicrotask(() => setBadgeDadosAtualizados(vista !== semana));
 	}, [data?.meta.semana_referencia]);
 
 	// Gate (b): o backend decide a regra de permissão.
@@ -70,7 +70,7 @@ export function AtualizacoesPainel() {
 			<BarraFechada
 				status={semDados ? "sem-indicadores" : "oculto"}
 				onAbrir={() => setAberto(true)}
-				badgeNovo={badgeNovo}
+				badgeDadosAtualizados={badgeDadosAtualizados}
 			/>
 		);
 	}
@@ -87,7 +87,7 @@ export function AtualizacoesPainel() {
 				<>
 					<PainelHeader
 						data={data.data}
-						badgeNovo={badgeNovo}
+						badgeDadosAtualizados={badgeDadosAtualizados}
 						janelaComparacao={janelaComparacao}
 						onJanelaChange={setJanelaComparacao}
 						janelaCarregando={isFetching}
