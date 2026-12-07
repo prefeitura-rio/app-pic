@@ -853,8 +853,14 @@ export function DashboardClient({
 		);
 	}, []);
 
-	const handleCloseDetail = useCallback(() => {
+	// Volta um perfil na pilha (seta "voltar" / botão de erro).
+	const handleBackDetail = useCallback(() => {
 		setDetailIdStack((prev) => prev.slice(0, -1));
+	}, []);
+
+	// Fecha o modal inteiro (X / Esc / clique fora): limpa a pilha.
+	const handleCloseDetail = useCallback(() => {
+		setDetailIdStack([]);
 	}, []);
 
 	/**
@@ -1099,6 +1105,7 @@ export function DashboardClient({
 								onPageChange={handleProfessionalPageChange}
 								onRowClick={handleRowClick}
 								onCloseDetail={handleCloseDetail}
+								onBackDetail={handleBackDetail}
 								onNavigateDetail={handleNavigateDetail}
 								selectedParticipant={selectedParticipant}
 								detailLoading={detailLoading}
