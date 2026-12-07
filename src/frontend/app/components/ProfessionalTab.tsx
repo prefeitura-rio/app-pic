@@ -319,6 +319,7 @@ interface ProfessionalTabProps {
 	onPageChange: (page: number) => void;
 	onRowClick: (idMembroFamilia: string) => void;
 	onCloseDetail: () => void;
+	onBackDetail: () => void;
 	onNavigateDetail: (idMembroFamilia: string) => void;
 	selectedParticipant: Participante | null;
 	detailLoading: boolean;
@@ -352,6 +353,7 @@ const ProfessionalTabComponent = ({
 	onPageChange,
 	onRowClick,
 	onCloseDetail,
+	onBackDetail,
 	onNavigateDetail,
 	selectedParticipant,
 	detailLoading,
@@ -686,7 +688,7 @@ const ProfessionalTabComponent = ({
 												size="icon-sm"
 												className="-ml-2 text-muted-foreground"
 												aria-label="Voltar"
-												onClick={onCloseDetail}
+												onClick={onBackDetail}
 											>
 												<ChevronLeft className="h-5 w-5" />
 											</Button>
@@ -1549,7 +1551,7 @@ const ProfessionalTabComponent = ({
 								Verifique sua conexão e tente novamente.
 							</p>
 							<div className="flex justify-center">
-								<Button variant="outline" size="sm" onClick={onCloseDetail}>
+								<Button variant="outline" size="sm" onClick={onBackDetail}>
 									<ChevronLeft className="h-4 w-4 mr-1" />
 									Voltar
 								</Button>
