@@ -117,7 +117,7 @@ class MetricaVariacao(BaseModel):
     variacao_pct: float | None = None  # sinal explícito no dado
     variacao_abs: int | None = None  # vs semana_comparacao (W−5)
     tone: Tone = "success"
-    serie: list[SeriePonto] = Field(default_factory=list)  # 4 pontos — últimas semanas válidas
+    serie: list[SeriePonto] = Field(default_factory=list)  # 5 pontos — últimas semanas válidas
 
 
 class FocoIrregularidade(BaseModel):
