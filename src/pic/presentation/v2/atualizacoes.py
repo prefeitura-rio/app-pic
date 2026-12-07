@@ -6,7 +6,7 @@ resolvido pelo use case para o valor RAW da coluna; convenção do monitoring):
 regularidade geral, extremos por protocolo, volume de irregulares/regulares e
 foco geográfico, com o lineup fixo dos cards da linha 2 em ``meta.cards``.
 As variações comparam W−1 com **W−(N+1)** (``semanas_comparacao`` ∈ 1|2|4,
-default 1 semana); a série desenha ``min(N+1, 4)`` pontos, descartando
+default 1 semana); a série desenha ``min(N+1, 5)`` pontos, descartando
 snapshots anômalos (decisão E). Os extremos por protocolo respeitam as
 **secretarias de acesso** do usuário (a RLS recorta unidade, não secretaria).
 
@@ -86,7 +86,7 @@ async def get_atualizacoes_regionais(
         description=(
             "Janela de comparação em semanas: 1, 2 ou 4 (default 1). "
             "Deltas comparam W−1 com W−(N+1); o sparkline desenha "
-            "min(N+1, 4) pontos"
+            "min(N+1, 5) pontos"
         ),
     ),
     bypass_cache: bool = Query(False, description="Forcar refresh do cache"),
