@@ -141,9 +141,9 @@ class TestGetAtualizacoesRegionais:
         assert use_case.received["bypass_cache"] is True
 
     @pytest.mark.asyncio
-    async def test_semanas_comparacao_default_4(self, client, use_case):
+    async def test_semanas_comparacao_default_1(self, client, use_case):
         await client.get("/api/v2/dashboard/atualizacoes-regionais")
-        assert use_case.received["semanas_comparacao"] == 4
+        assert use_case.received["semanas_comparacao"] == 1
 
     @pytest.mark.asyncio
     async def test_semanas_comparacao_forwarded(self, client, use_case):

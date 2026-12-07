@@ -6,19 +6,19 @@ interface BarraFechadaProps {
 	/** "oculto": painel tem dados, só está fechado; "sem-indicadores": data null. */
 	status: "oculto" | "sem-indicadores";
 	onAbrir: () => void;
-	/** Mostra o badge NOVO (semana de referência mudou — §2.4). */
-	badgeNovo: boolean;
+	/** Mostra o badge DADOS ATUALIZADOS (semana de referência mudou — §2.4). */
+	badgeDadosAtualizados: boolean;
 }
 
 /**
- * Estado fechado (§3.2 da doc): título "Alertas" + status + botão
- * "Exibir indicadores". Sem dados, o botão some e a barra informa
+ * Estado fechado (§3.2 da doc): título "Atualizações do Painel" + status +
+ * botão "Exibir indicadores". Sem dados, o botão some e a barra informa
  * "Sem indicadores para esta região" (§10).
  */
 export function BarraFechada({
 	status,
 	onAbrir,
-	badgeNovo,
+	badgeDadosAtualizados,
 }: BarraFechadaProps) {
 	const semDados = status === "sem-indicadores";
 
@@ -26,10 +26,10 @@ export function BarraFechada({
 		<div className="bg-card text-card-foreground flex min-h-20 items-center justify-between gap-3 rounded-xl border px-6 py-4 shadow-sm">
 			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 				<h2 className="text-lg font-bold">
-					Alertas{" "}
-					{badgeNovo && (
-						<Badge variant="warning" className="animate-pulse">
-							NOVO
+					Atualizações do Painel{" "}
+					{badgeDadosAtualizados && (
+						<Badge variant="warning">
+							DADOS ATUALIZADOS
 						</Badge>
 					)}
 				</h2>
