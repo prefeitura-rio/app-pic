@@ -7,7 +7,7 @@ import { TONE_CORES } from "./cores";
 import type { SeriePonto, Tone } from "./types";
 
 interface SparklineProps {
-	/** min(N+1, 4) pontos — últimas semanas válidas (anômalas puladas; pode ter menos — lacunas). */
+	/** min(N+1, 5) pontos — últimas semanas válidas (anômalas puladas; pode ter menos — lacunas). */
 	serie: SeriePonto[];
 	tone: Tone;
 	ariaLabel: string;

@@ -117,7 +117,7 @@ class MetricaVariacao(BaseModel):
     variacao_pct: float | None = None  # sinal explícito no dado
     variacao_abs: int | None = None  # vs semana_comparacao (W−5)
     tone: Tone = "success"
-    serie: list[SeriePonto] = Field(default_factory=list)  # 4 pontos — últimas semanas válidas
+    serie: list[SeriePonto] = Field(default_factory=list)  # 5 pontos — últimas semanas válidas
 
 
 class FocoIrregularidade(BaseModel):
@@ -154,7 +154,7 @@ class AtualizacoesMeta(BaseModel):
     semana_em_curso: str | None = None
     semana_referencia: str | None = None
     semana_comparacao: str | None = None  # W−(N+1) — base dos deltas (default N=4)
-    semanas_comparacao: int = 4  # janela escolhida (1 | 2 | 4) — eco para o front
+    semanas_comparacao: int = 1  # janela escolhida (1 | 2 | 4) — eco para o front
     tem_comparativo: bool = False  # false ⇒ deltas None, protocolos vazio
     escopo_restrito: bool = False  # usuário não vê a região inteira (RLS)
     cards: list[MetaCard] = Field(default_factory=list)  # lineup FIXO (decisão E)

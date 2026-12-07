@@ -39,6 +39,7 @@ _CMP = "2026-10-25"  # domingo — semana 25–31 out (W−2)
 _W3 = "2026-10-18"  # W−3
 _W4 = "2026-10-11"  # W−4
 _CMP4 = "2026-10-04"  # domingo — semana 04–10 out (W−5, base dos deltas)
+_W6 = "2026-09-27"  # W−6
 
 # Data de teste fixa: qui 2026-11-12 → semana em curso = domingo 2026-11-08,
 # última fechada = 2026-11-01.
@@ -351,9 +352,9 @@ class TestFixture:
         assert irr.variacao_abs == -146
         assert irr.variacao_pct == -3.8
         assert irr.tone == "success"
-        # série de 4 pontos (últimas 4 semanas válidas: W−4..W−1)
-        assert [p.semana for p in irr.serie] == [_W4, _W3, _CMP, _REF]
-        assert [p.valor for p in irr.serie] == [3840, 3750, 3896, 3704]
+        # série de 5 pontos (W−5..W−1 — inclui a semana-base do delta)
+        assert [p.semana for p in irr.serie] == [_CMP4, _W4, _W3, _CMP, _REF]
+        assert [p.valor for p in irr.serie] == [3850, 3840, 3750, 3896, 3704]
 
         # Regulares: 3.276 − 3.050 = +226 / 3.050 = +7,4% — subiu → success
         regs = data.regulares
@@ -362,7 +363,7 @@ class TestFixture:
         assert regs.variacao_abs == 226
         assert regs.variacao_pct == 7.4
         assert regs.tone == "success"
-        assert [p.valor for p in regs.serie] == [3100, 3350, 3100, 3276]
+        assert [p.valor for p in regs.serie] == [3050, 3100, 3350, 3100, 3276]
 
         # Foco: 312 / 3.704 = 8,4%; demais = 3.392; delta vs. W−5 = +40
         foco = data.foco
@@ -552,6 +553,7 @@ class TestJanela:
             permissions=_super_admin(),
             user_token="token",
             user_id="x",
+            semanas_comparacao=4,
         )
         assert result.meta.semana_referencia == _CMP
         # comparação = 4 semanas antes (2026-09-27) — sem dados → sem comparativo
@@ -585,8 +587,8 @@ class TestJanela:
         repo = FakeRepo(q1=_q1_rows(), q3=_q3_rows())
         uc, _ = _make_uc(repo)
         await _execute(uc, semana=_REF)
-        # janela mínima para a comparação de 4 semanas: W−5..W−1
-        assert repo.calls["q1"][0]["semanas"] == [_CMP4, _W4, _W3, _CMP, _REF]
+        # janela mínima para a comparação de 4 semanas + série: W−6..W−1
+        assert repo.calls["q1"][0]["semanas"] == [_W6, _CMP4, _W4, _W3, _CMP, _REF]
 
     @pytest.mark.asyncio
     async def test_semana_anomala_sai_da_serie(self):
@@ -626,9 +628,9 @@ class TestJanela:
         uc, _ = _make_uc(repo)
         result = await _execute(uc)
         irr = result.data.irregulares
-        # 4 pontos — as recentes não são descartadas por estarem ~5% acima
+        # 5 pontos — as recentes não são descartadas por estarem ~5% acima
         # da base antiga
-        assert [p.semana for p in irr.serie] == [_W4, _W3, _CMP, _REF]
+        assert [p.semana for p in irr.serie] == [_CMP4, _W4, _W3, _CMP, _REF]
         assert result.meta.semana_comparacao == _CMP4
 
     @pytest.mark.asyncio
@@ -722,15 +724,32 @@ class TestSeletorJanela:
         assert repo.calls["q2"][0]["semanas"] == [_W3, _REF]
 
     @pytest.mark.asyncio
-    async def test_n4_eh_o_padrao(self):
+    async def test_n4_janela_completa(self):
         repo = FakeRepo(q1=_q1_rows(), q2=_q2_rows(), q3=_q3_rows())
         uc, _ = _make_uc(repo)
         result = await _execute(uc)
         assert result.meta.semanas_comparacao == 4
         assert result.meta.semana_comparacao == _CMP4
         assert [p.semana for p in result.data.irregulares.serie] == [
-            _W4, _W3, _CMP, _REF,
+            _CMP4, _W4, _W3, _CMP, _REF,
         ]
+
+    @pytest.mark.asyncio
+    async def test_default_eh_n1(self):
+        # Sem `semanas_comparacao`, o use case usa o padrão 1 (W-1 vs W-2).
+        repo = FakeRepo(q1=_q1_rows(), q2=_q2_rows(), q3=_q3_rows())
+        uc, _ = _make_uc(repo)
+        result = await uc.execute(
+            camada="cas",
+            regiao="01ª CAS",
+            permissions=_super_admin(),
+            user_token="token",
+            user_id="00000000000",
+            semana=_REF,
+        )
+        assert result.meta.semanas_comparacao == 1
+        assert result.meta.semana_comparacao == _CMP
+        assert [p.semana for p in result.data.irregulares.serie] == [_CMP, _REF]
 
     @pytest.mark.asyncio
     async def test_n_invalido_raises(self):

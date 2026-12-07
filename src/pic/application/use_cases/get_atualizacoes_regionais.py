@@ -9,8 +9,8 @@ Regras centrais (doc ``docs/atualizacoes-painel.md``):
 
 - **Janela selecionável** (§5.1): semanas **domingo–sábado** (o
   `data_referencia_semana_inicio` da tabela é domingo — B1); referência W−1,
-  comparação **W−(N+1)** com ``semanas_comparacao`` ∈ {1, 2, 4} (default 4
-  semanas); série = **min(N+1, 4) pontos** (as últimas semanas válidas
+  comparação **W−(N+1)** com ``semanas_comparacao`` ∈ {1, 2, 4} (default 1
+  semana); série = **min(N+1, 5) pontos** (as últimas semanas válidas
   terminando em W−1); a semana em curso nunca entra nos números. Janela
   estável de 12 semanas: sem dados em W−1, recua até a última fechada com
   dados.
@@ -74,16 +74,16 @@ from src.utils.log import logger
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
 _JANELA_SEMANAS = 12
-_SERIE_PONTOS_TETO = 4  # máximo de pontos desenhados no sparkline
+_SERIE_PONTOS_TETO = 5  # máximo de pontos: N+1, para incluir a semana-base do delta
 _SEMANAS_COMPARACAO_PERMITIDAS = (1, 2, 4)  # opções do seletor
-_COMPARACAO_PADRAO = 4  # delta padrão = W−1 vs W−5
+_COMPARACAO_PADRAO = 1  # delta padrão = W-1 vs W-2
 _SEMANA_DIAS = 7
 _SANIDADE_DESVIO = 0.03  # base de ativos fora de ±3% da mediana → semana fora da série
 _PISO_BASE_PROTOCOLO = 100  # Q2: piso de participantes em W−1 para os extremos por Δpp
 
 
 def _pontos_serie(semanas_comparacao: int) -> int:
-    """Pontos do sparkline para a janela escolhida: ``min(N + 1, 4)``."""
+    """Pontos do sparkline para a janela escolhida: ``min(N + 1, 5)``."""
     return min(semanas_comparacao + 1, _SERIE_PONTOS_TETO)
 
 
