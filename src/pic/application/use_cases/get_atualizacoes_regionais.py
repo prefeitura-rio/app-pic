@@ -132,6 +132,52 @@ def _tem_policy_unidade(permissions) -> bool:
     return any(getattr(permissions, attr) for attr in UNIT_LIST_ATTRS)
 
 
+# Ordem de exibição dos equipamentos no rótulo do escopo (SMAS → SME → SMS).
+_UNIDADES_LABEL: tuple[tuple[str, str], ...] = (
+    ("id_cas_list", "CAS"),
+    ("id_cras_list", "CRAS"),
+    ("id_cre_list", "CRE"),
+    ("id_escola_list", "Escola"),
+    ("id_ap_list", "AP"),
+    ("id_clinica_familia_list", "Clínica"),
+    ("id_equipe_familia_list", "Equipe"),
+)
+
+
+def _label_escopo(permissions) -> str:
+    """Rótulo do escopo de acesso (usuário restrito, sem camada/região).
+
+    - sem equipamentos → "Seu escopo de acesso";
+    - até 3 equipamentos → nomes ("05ª CAS · 03ª CRE");
+    - mais de 3 → contagem por tipo ("11 CAS · 12 CRE · 11 AP").
+    """
+    if permissions is None:
+        return "Seu escopo de acesso"
+
+    nomes: list[str] = []
+    contagem: list[str] = []
+    for attr, tipo in _UNIDADES_LABEL:
+        items = getattr(permissions, attr) or []
+        vistos: set[tuple[str, str]] = set()
+        da_tipo: list[str] = []
+        for item in items:
+            chave = (tipo, item.id)
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            da_tipo.append(item.nome or item.id)
+        if not da_tipo:
+            continue
+        contagem.append(f"{len(da_tipo)} {tipo}")
+        nomes.extend(da_tipo)
+
+    if not nomes:
+        return "Seu escopo de acesso"
+    if len(nomes) <= 3:
+        return " · ".join(nomes)
+    return " · ".join(contagem)
+
+
 def _can_view_atualizacoes(permissions) -> bool:
     """Gate (b): super admin, acesso geral ou qualquer policy de unidade."""
     if permissions is None:
@@ -714,7 +760,7 @@ class GetAtualizacoesRegionaisUseCase:
             self._resolver_label(rows_q1, raw)
             if raw
             else (
-                "Seu escopo de acesso"
+                _label_escopo(permissions)
                 if meta.escopo_restrito
                 else "Cidade do Rio de Janeiro"
             )

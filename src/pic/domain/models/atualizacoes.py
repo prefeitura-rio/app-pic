@@ -79,7 +79,7 @@ class FocoRow(BaseModel):
 class Contexto(BaseModel):
     camada: str | None = None  # null quando o painel segue o escopo do usuário (RLS)
     regiao_id: str | None = None  # valor RAW da coluna da camada — ex.: "01ª CAS"
-    regiao_label: str  # rótulo do dado — ex.: "01ª CAS" (nome_cas); sem região: "Cidade do Rio de Janeiro" | "Seu escopo de acesso"
+    regiao_label: str  # rótulo do dado — ex.: "01ª CAS" (nome_cas); sem região: "Cidade do Rio de Janeiro" | escopo (nomes/contagem dos equipamentos) | "Seu escopo de acesso"
     semana_em_curso: str | None = None  # ISO week-start de W — rótulo do header
     semana_referencia: str | None = None  # ISO week-start de W−1 — valores exibidos
     semana_comparacao: str | None = None  # ISO week-start de W−5 (4 semanas antes) — base dos deltas

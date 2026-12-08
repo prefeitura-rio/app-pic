@@ -23,6 +23,7 @@ import pytest
 from src.core.security.permissions_models import UserPermissions
 from src.pic.application.use_cases.get_atualizacoes_regionais import (
     GetAtualizacoesRegionaisUseCase,
+    _label_escopo,
     _semanas_janela,
     _ultima_semana_fechada,
 )
@@ -815,10 +816,57 @@ class TestEscopoUsuario:
         assert result.data is not None
         assert result.meta.escopo_restrito is True
         assert result.data.contexto.camada is None
-        assert result.data.contexto.regiao_label == "Seu escopo de acesso"
+        assert result.data.contexto.regiao_label == "1ª CRE"
         # foco desce para bairro mesmo sem contexto territorial
         assert result.data.foco.nivel == "bairro"
         assert repo.calls["q3"][0]["sub_camada"] == "bairro"
+
+
+class TestLabelEscopo:
+    def test_nomes_ate_tres_unidades(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[IdWithName(id="05ª CAS", nome="05ª CAS")],
+            id_cre_list=[IdWithName(id="03", nome="03ª CRE")],
+        )
+        assert _label_escopo(perms) == "05ª CAS · 03ª CRE"
+
+    def test_muitas_unidades_viram_contagem_por_tipo(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[
+                IdWithName(id="05ª CAS", nome="05ª CAS"),
+                IdWithName(id="06ª CAS", nome="06ª CAS"),
+            ],
+            id_cre_list=[
+                IdWithName(id="03", nome="03ª CRE"),
+                IdWithName(id="07", nome="07ª CRE"),
+            ],
+        )
+        assert _label_escopo(perms) == "2 CAS · 2 CRE"
+
+    def test_duplicado_nao_repete(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[
+                IdWithName(id="05ª CAS", nome="05ª CAS"),
+                IdWithName(id="05ª CAS", nome="05ª CAS"),
+            ],
+        )
+        assert _label_escopo(perms) == "05ª CAS"
+
+    def test_nome_vazio_cai_para_id(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[IdWithName(id="05ª CAS", nome="")],
+        )
+        assert _label_escopo(perms) == "05ª CAS"
+
+    def test_sem_unidade_mantem_generico(self):
+        assert _label_escopo(UserPermissions(cpf="1")) == "Seu escopo de acesso"
+
+    def test_sem_permissions_mantem_generico(self):
+        assert _label_escopo(None) == "Seu escopo de acesso"
 
 
 # ---------------------------------------------------------------------------
