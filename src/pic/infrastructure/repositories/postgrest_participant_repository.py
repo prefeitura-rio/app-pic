@@ -42,7 +42,11 @@ from src.pic.domain.models.pagination import (
     PaginationParams,
     SortParams,
 )
-from src.pic.domain.models.participante import Participante, ParticipanteListItem
+from src.pic.domain.models.participante import (
+    CriancaVinculo,
+    Participante,
+    ParticipanteListItem,
+)
 from src.pic.domain.models.protocolo import ProtocoloMotivo
 from src.pic.infrastructure.export.csv_columns import build_export_header
 from src.pic.infrastructure.mappers.participant_mapper import (
@@ -55,6 +59,9 @@ from src.pic.infrastructure.postgrest_client.pagination import (
     execute_query,
     fetch_next_window,
     fetch_pages,
+)
+from src.pic.infrastructure.repositories.helpers import (
+    participant_family,
 )
 from src.pic.infrastructure.repositories.helpers import (
     participant_governance as governance,
@@ -453,38 +460,167 @@ class PostgrestParticipantRepository(ParticipantRepository):
                 for protocolo in (participante.protocolo_listagem or [])
                 if protocolo.irregular_indicador and protocolo.id
             ]
-            if irregular_ids:
-                motivos_rows, _ = await fetch_pages(
-                    self._client,
-                    lambda count=None: (
-                        self._client.table(TABLE_PROTOCOLO_DETALHES)
-                        .select("*", count=count)
-                        .filter("id_membro_familia", "eq", str(id_membro_familia))
-                    ),
-                    limit=None,
-                    with_count=False,
-                )
-                lookup: dict[str, Any] = {}
-                for motivos_row in motivos_rows:
-                    protocolo_id = motivos_row.get("protocolo_id")
-                    if protocolo_id:
-                        lookup[str(protocolo_id)] = motivos_row.get("protocolo_motivo")
 
-                for protocolo in participante.protocolo_listagem or []:
-                    if not protocolo.irregular_indicador or not protocolo.id:
-                        continue
-                    motivo_raw = lookup.get(str(protocolo.id))
-                    if motivo_raw:
-                        data = (
-                            json.loads(motivo_raw)
-                            if isinstance(motivo_raw, str)
-                            else motivo_raw
-                        )
-                        protocolo.protocolo_motivo = ProtocoloMotivo.model_validate(
-                            data
-                        )
+            # Vínculo familiar (nome da mãe / filhos) + motivos de
+            # irregularidade rodam em paralelo; ambos best-effort (a família
+            # engole a própria falha e o detalhe nunca é derrubado por ela).
+            grupo_familiar = participant_family.classify_group(participante.grupo)
+            precisa_familia = grupo_familiar in {"gestante", "puerpera"} or bool(
+                participante.id_membro_familia_mae
+            )
+
+            motivos_coro = (
+                self._fetch_protocolo_motivos(id_membro_familia)
+                if irregular_ids
+                else None
+            )
+            familia_coro = (
+                self._fetch_family_links(
+                    participante, grupo_familiar, full_access, secretarias_acesso
+                )
+                if precisa_familia
+                else None
+            )
+
+            if motivos_coro is not None or familia_coro is not None:
+                coros = [c for c in (motivos_coro, familia_coro) if c is not None]
+                gathered = await asyncio.gather(*coros)
+
+                if motivos_coro is not None and familia_coro is not None:
+                    motivos_lookup, (nome_mae, criancas) = gathered
+                elif motivos_coro is not None:
+                    (motivos_lookup,) = gathered
+                else:
+                    ((nome_mae, criancas),) = gathered
+
+                if motivos_coro is not None:
+                    for protocolo in participante.protocolo_listagem or []:
+                        if not protocolo.irregular_indicador or not protocolo.id:
+                            continue
+                        motivo_raw = motivos_lookup.get(str(protocolo.id))
+                        if motivo_raw:
+                            data = (
+                                json.loads(motivo_raw)
+                                if isinstance(motivo_raw, str)
+                                else motivo_raw
+                            )
+                            protocolo.protocolo_motivo = ProtocoloMotivo.model_validate(
+                                data
+                            )
+
+                if familia_coro is not None:
+                    participante.nome_mae = nome_mae
+                    participante.criancas = criancas
 
         return participante
+
+    async def _fetch_protocolo_motivos(
+        self, id_membro_familia: str
+    ) -> dict[str, Any]:
+        """Motivos de irregularidade do participante: protocolo_id -> payload.
+
+        Deve rodar dentro de um bloco `with_user_token` (RLS do data-proxy).
+        """
+        motivos_rows, _ = await fetch_pages(
+            self._client,
+            lambda count=None: (
+                self._client.table(TABLE_PROTOCOLO_DETALHES)
+                .select("*", count=count)
+                .filter("id_membro_familia", "eq", str(id_membro_familia))
+            ),
+            limit=None,
+            with_count=False,
+        )
+        lookup: dict[str, Any] = {}
+        for motivos_row in motivos_rows:
+            protocolo_id = motivos_row.get("protocolo_id")
+            if protocolo_id:
+                lookup[str(protocolo_id)] = motivos_row.get("protocolo_motivo")
+        return lookup
+
+    async def _fetch_family_links(
+        self,
+        participante: Participante,
+        grupo_familiar: str | None,
+        full_access: bool,
+        secretarias_acesso: list[str],
+    ) -> tuple[str | None, list[CriancaVinculo] | None]:
+        """Resolve mãe (perfil não gestante/puérpera) ou filhos (gestante/
+        puérpera) — best-effort.
+
+        Consulta a própria wide table sob a mesma RLS do detalhe. O vínculo
+        segue a coluna `id_membro_familia_mae` (sem filtro de grupo: filhos
+        com grupo nulo ou que já são gestantes/puérperas também entram). Cada
+        parente só é exposto quando (1) tem id e nome e (2) `compute_resumo_view`
+        o manteria visível para este usuário (senão o link cairia em 404).
+        Qualquer falha vira `(None, None)` — o detalhe nunca é derrubado por isso.
+        """
+        try:
+            if grupo_familiar not in {"gestante", "puerpera"}:
+                mae_id = participante.id_membro_familia_mae
+                if not mae_id:
+                    return None, None
+                result = await execute_query(
+                    self._client,
+                    self._client.table(TABLE_PROTOCOLOS_WIDE)
+                    .select(participant_family.FAMILY_SELECT)
+                    .filter("id_membro_familia", "eq", str(mae_id))
+                    .limit(1),
+                )
+                if not result.data:
+                    return None, None
+                mae_row = dict(result.data[0])
+                if (
+                    governance.compute_resumo_view(
+                        mae_row, full_access, secretarias_acesso
+                    )
+                    is None
+                ):
+                    return None, None
+                nome = mae_row.get("nome")
+                if not nome:
+                    return None, None
+                return str(nome), None
+
+            id_membro = participante.id_membro_familia
+            if not id_membro:
+                return None, []
+
+            rows, _ = await fetch_pages(
+                self._client,
+                lambda count=None: (
+                    self._client.table(TABLE_PROTOCOLOS_WIDE)
+                    .select(participant_family.FAMILY_SELECT)
+                    .filter("id_membro_familia_mae", "eq", str(id_membro))
+                    .order("nome", desc=False, nullsfirst=False)
+                ),
+                limit=None,
+                with_count=False,
+            )
+            criancas: list[CriancaVinculo] = []
+            for raw in rows:
+                row = dict(raw)
+                if (
+                    governance.compute_resumo_view(
+                        row, full_access, secretarias_acesso
+                    )
+                    is None
+                ):
+                    continue
+                id_crianca = row.get("id_membro_familia")
+                nome = row.get("nome")
+                if id_crianca is None or not nome:
+                    continue
+                criancas.append(
+                    CriancaVinculo(id_membro_familia=str(id_crianca), nome=str(nome))
+                )
+            return None, criancas
+        except Exception as exc:
+            logger.warning(
+                f"[participants] family links lookup failed for "
+                f"{participante.id_membro_familia}: {exc}"
+            )
+            return None, None
 
     # ------------------------------------------------------------------
     # CSV export (wide rows, one page per iteration)

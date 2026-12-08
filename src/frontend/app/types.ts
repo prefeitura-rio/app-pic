@@ -190,6 +190,12 @@ export interface EnderecoSMS {
 	latitude?: number | null;
 }
 
+/** Filho (criança) vinculado a uma gestante/puérpera via `id_membro_familia_mae` */
+export interface CriancaVinculo {
+	id_membro_familia?: string | null;
+	nome?: string | null;
+}
+
 export interface Participante {
 	// Identificação
 	cpf?: string;
@@ -231,6 +237,15 @@ export interface Participante {
 
 	// Eventos de busca ativa (SMS/SMAS) — primeira página (20) embutida
 	busca_ativa?: BuscaAtivaEvento[] | null;
+
+	// Vínculo familiar (mãe/filhos). `id_membro_familia_mae` e o período no
+	// grupo de gestante/puérpera vêm direto da linha; `nome_mae`/`criancas`
+	// são resolvidos no backend (best-effort) e omitidos quando irresolvíveis.
+	id_membro_familia_mae?: string | null;
+	data_inicio_grupo_mae?: string | null; // ISO date (YYYY-MM-DD)
+	data_final_grupo_mae?: string | null; // ISO date (YYYY-MM-DD)
+	nome_mae?: string | null;
+	criancas?: CriancaVinculo[] | null;
 
 	// Protocolos - Contadores gerais
 	total_protocolos?: number;

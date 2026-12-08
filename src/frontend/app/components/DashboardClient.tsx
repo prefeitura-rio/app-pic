@@ -380,19 +380,24 @@ export function DashboardClient({
 		return "asc";
 	});
 
-	// V2 detail — clicked participant
-	const [selectedParticipantId, setSelectedParticipantId] = useState<
-		string | null
-	>(null);
+	// V2 detail — pilha de perfis. Clique na tabela reinicia a pilha; links
+	// de mãe/filho empilham; fechar desempilha (o modal só fecha quando a
+	// pilha esvazia).
+	const [detailIdStack, setDetailIdStack] = useState<string[]>([]);
+	const selectedParticipantId =
+		detailIdStack.length > 0 ? detailIdStack[detailIdStack.length - 1] : null;
 
 	// V2 detail fetch
-	const { data: participantDetailResponse, isLoading: detailLoading } =
-		useQuery({
-			queryKey: ["participantDetailV2", selectedParticipantId],
-			queryFn: () => apiService.getParticipantDetailV2(selectedParticipantId!),
-			enabled: !!selectedParticipantId,
-			staleTime: 5 * 60 * 1000,
-		});
+	const {
+		data: participantDetailResponse,
+		isLoading: detailLoading,
+		error: detailError,
+	} = useQuery({
+		queryKey: ["participantDetailV2", selectedParticipantId],
+		queryFn: () => apiService.getParticipantDetailV2(selectedParticipantId!),
+		enabled: !!selectedParticipantId,
+		staleTime: 5 * 60 * 1000,
+	});
 
 	const selectedParticipant: Participante | null =
 		participantDetailResponse?.data ?? null;
@@ -837,11 +842,25 @@ export function DashboardClient({
 	}, [queryClient]);
 
 	const handleRowClick = useCallback((idMembroFamilia: string) => {
-		setSelectedParticipantId(idMembroFamilia);
+		setDetailIdStack([idMembroFamilia]);
 	}, []);
 
+	const handleNavigateDetail = useCallback((idMembroFamilia: string) => {
+		setDetailIdStack((prev) =>
+			prev.length > 0 && prev[prev.length - 1] === idMembroFamilia
+				? prev
+				: [...prev, idMembroFamilia],
+		);
+	}, []);
+
+	// Volta um perfil na pilha (seta "voltar" / botão de erro).
+	const handleBackDetail = useCallback(() => {
+		setDetailIdStack((prev) => prev.slice(0, -1));
+	}, []);
+
+	// Fecha o modal inteiro (X / Esc / clique fora): limpa a pilha.
 	const handleCloseDetail = useCallback(() => {
-		setSelectedParticipantId(null);
+		setDetailIdStack([]);
 	}, []);
 
 	/**
@@ -1086,8 +1105,13 @@ export function DashboardClient({
 								onPageChange={handleProfessionalPageChange}
 								onRowClick={handleRowClick}
 								onCloseDetail={handleCloseDetail}
+								onBackDetail={handleBackDetail}
+								onNavigateDetail={handleNavigateDetail}
 								selectedParticipant={selectedParticipant}
 								detailLoading={detailLoading}
+								detailError={!!detailError}
+								detailOpen={detailIdStack.length > 0}
+								canGoBack={detailIdStack.length > 1}
 								onRefresh={handleProfessionalRefresh}
 								onDownload={handleDownloadParticipants}
 								onDownloadBuscaAtiva={handleDownloadBuscaAtiva}
