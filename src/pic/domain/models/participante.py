@@ -47,9 +47,9 @@ class Participante(BaseModel):
                 return None
         return v
 
-    @field_validator("grupo_mae_data_inicio", "grupo_mae_data_fim", mode="before")
+    @field_validator("data_inicio_grupo_mae", "data_final_grupo_mae", mode="before")
     @classmethod
-    def parse_grupo_mae_data(cls, v: object) -> object:
+    def parse_data_grupo_mae(cls, v: object) -> object:
         """Tolera strings ISO de date e datetime; valor inválido vira `None`
         (dado auxiliar — nunca deve derrubar o detalhe)."""
         if isinstance(v, str):
@@ -122,7 +122,7 @@ class Participante(BaseModel):
     # direto da linha; `nome_mae`/`criancas` são resolvidos pelo repositório
     # (best-effort, mesma RLS do detalhe) e omitidos quando irresolvíveis.
     id_membro_familia_mae: str | None = None
-    grupo_mae_data_inicio: date | None = None
-    grupo_mae_data_fim: date | None = None
+    data_inicio_grupo_mae: date | None = None
+    data_final_grupo_mae: date | None = None
     nome_mae: str | None = None
     criancas: list[CriancaVinculo] | None = None

@@ -2,7 +2,7 @@
 
 A `endpoint_participante_protocolos_wide` traz, para cada linha, os campos
 `id_membro_familia_mae` (id da mãe, apenas para crianças) e
-`grupo_mae_data_inicio`/`grupo_mae_data_fim` (período no grupo de gestante/
+`data_inicio_grupo_mae`/`data_final_grupo_mae` (período no grupo de gestante/
 puérpera, apenas para mulheres). Os nomes dos parentes não vêm na linha —
 precisam ser resolvidos com uma consulta extra à própria wide table, sob a
 mesma RLS do detalhe.
