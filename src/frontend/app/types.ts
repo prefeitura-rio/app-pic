@@ -242,8 +242,8 @@ export interface Participante {
 	// grupo de gestante/puérpera vêm direto da linha; `nome_mae`/`criancas`
 	// são resolvidos no backend (best-effort) e omitidos quando irresolvíveis.
 	id_membro_familia_mae?: string | null;
-	grupo_mae_data_inicio?: string | null; // ISO date (YYYY-MM-DD)
-	grupo_mae_data_fim?: string | null; // ISO date (YYYY-MM-DD)
+	data_inicio_grupo_mae?: string | null; // ISO date (YYYY-MM-DD)
+	data_final_grupo_mae?: string | null; // ISO date (YYYY-MM-DD)
 	nome_mae?: string | null;
 	criancas?: CriancaVinculo[] | null;
 

@@ -447,9 +447,9 @@ const ProfessionalTabComponent = ({
 		return isAnonymized ? maskDate(value) : formatDateOnly(value);
 	};
 	const periodoInicio = formatarDataGrupoMae(
-		selectedParticipant?.grupo_mae_data_inicio,
+		selectedParticipant?.data_inicio_grupo_mae,
 	);
-	const periodoFim = formatarDataGrupoMae(selectedParticipant?.grupo_mae_data_fim);
+	const periodoFim = formatarDataGrupoMae(selectedParticipant?.data_final_grupo_mae);
 	const periodoGrupoMae =
 		!periodoInicio && !periodoFim
 			? "-"
