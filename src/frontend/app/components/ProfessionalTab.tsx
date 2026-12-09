@@ -336,6 +336,7 @@ interface ProfessionalTabProps {
 	onSortChange?: (sortBy: string, sortOrder: SortOrder) => void;
 	isSuperAdmin?: boolean;
 	secretariasAcesso?: string[];
+	userId?: string;
 	geospatialLayers?: GeospatialLayer[];
 	geospatialLoading?: boolean;
 	geospatialFilters?: GeospatialFilters;
@@ -370,6 +371,7 @@ const ProfessionalTabComponent = ({
 	onSortChange,
 	isSuperAdmin = false,
 	secretariasAcesso = [],
+	userId,
 	geospatialLayers = [],
 	geospatialLoading = false,
 	geospatialFilters = {},
@@ -483,8 +485,9 @@ const ProfessionalTabComponent = ({
 			</div>
 
 			{/* Painel de Atualizações — segue os ACESSOS do usuário (RLS), não os
-			    filtros da busca; monta/oculta pelo flag da própria resposta (§10). */}
-			<AtualizacoesPainel />
+			    filtros da busca; monta/oculta pelo flag da própria resposta (§10).
+			    `userId` (sub do token) isola o badge por usuário no navegador. */}
+			<AtualizacoesPainel userId={userId} />
 
 			<FilterCard
 				filters={filters}
