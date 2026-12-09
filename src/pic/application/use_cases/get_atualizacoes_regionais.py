@@ -45,6 +45,7 @@ Regras centrais (doc ``docs/atualizacoes-painel.md``):
   painel segue os acessos, não os filtros da busca.
 """
 
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -133,15 +134,51 @@ def _tem_policy_unidade(permissions) -> bool:
 
 
 # Ordem de exibição dos equipamentos no rótulo do escopo (SMAS → SME → SMS).
+# Escola/clínica/equipe ficam de fora: a policy guarda só o código da unidade
+# (ex.: "1124", "6581994"), que não diz nada ao usuário — esses tipos não
+# entram nem nos nomes nem na contagem.
 _UNIDADES_LABEL: tuple[tuple[str, str], ...] = (
     ("id_cas_list", "CAS"),
     ("id_cras_list", "CRAS"),
     ("id_cre_list", "CRE"),
-    ("id_escola_list", "Escola"),
     ("id_ap_list", "AP"),
-    ("id_clinica_familia_list", "Clínica"),
-    ("id_equipe_familia_list", "Equipe"),
 )
+
+_CODIGO_DOIS_DIGITOS = re.compile(r"^(\d{1,2})$")
+_CODIGO_AP_PONTUADO = re.compile(r"^(\d)\.(\d)$")
+_CODIGO_SEM_VINCULO = "SEM VÍNCULO"
+
+
+def _formatar_unidade(tipo: str, valor: str | None) -> str | None:
+    """Rótulo legível de uma unidade a partir do que a policy guarda.
+
+    A ``policy`` só tem o ``unit_id`` (o hot path do login não resolve nome):
+    AP vem como ``"33"``, CRE como ``"03"``, CAS às vezes como ``"05"``. Sem
+    normalizar, o badge mostraria "33"/"03"/"05". Nome próprio que já chegue
+    pronto passa intacto; código de unidade inexistente é descartado.
+    """
+    raw = (valor or "").strip()
+    if not raw or raw.upper() == _CODIGO_SEM_VINCULO or not raw.strip("0"):
+        return None  # "0" / "00" / "SEM VÍNCULO" não são equipamento
+
+    if tipo == "AP":
+        if raw.upper().startswith("CAP "):
+            return raw
+        if match := _CODIGO_AP_PONTUADO.match(raw):
+            if match.group(1) + match.group(2) == "00":
+                return None
+            return f"CAP {match.group(1)}.{match.group(2)}"
+        if match := _CODIGO_DOIS_DIGITOS.match(raw):
+            if len(match.group(1)) == 2:
+                return f"CAP {match.group(1)[0]}.{match.group(1)[1]}"
+        return raw
+
+    if tipo in {"CRE", "CAS"}:
+        if match := _CODIGO_DOIS_DIGITOS.match(raw):
+            return f"{int(match.group(1)):02d}ª {tipo}"
+        return raw
+
+    return raw
 
 
 def _label_escopo(permissions) -> str:
@@ -150,6 +187,10 @@ def _label_escopo(permissions) -> str:
     - sem equipamentos → "Seu escopo de acesso";
     - até 3 equipamentos → nomes ("05ª CAS · 03ª CRE");
     - mais de 3 → contagem por tipo ("11 CAS · 12 CRE · 11 AP").
+
+    Só entram CAS/CRAS/CRE/AP (ver ``_UNIDADES_LABEL``); os códigos das
+    unidades são formatados por ``_formatar_unidade`` e a deduplicação é
+    feita DEPOIS da formatação (``05`` e ``05ª CAS`` são o mesmo CAS).
     """
     if permissions is None:
         return "Seu escopo de acesso"
@@ -158,14 +199,14 @@ def _label_escopo(permissions) -> str:
     contagem: list[str] = []
     for attr, tipo in _UNIDADES_LABEL:
         items = getattr(permissions, attr) or []
-        vistos: set[tuple[str, str]] = set()
+        vistos: set[str] = set()
         da_tipo: list[str] = []
         for item in items:
-            chave = (tipo, item.id)
-            if chave in vistos:
+            rotulo = _formatar_unidade(tipo, item.nome or item.id)
+            if not rotulo or rotulo in vistos:
                 continue
-            vistos.add(chave)
-            da_tipo.append(item.nome or item.id)
+            vistos.add(rotulo)
+            da_tipo.append(rotulo)
         if not da_tipo:
             continue
         contagem.append(f"{len(da_tipo)} {tipo}")

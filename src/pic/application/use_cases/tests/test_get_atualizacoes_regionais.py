@@ -862,6 +862,82 @@ class TestLabelEscopo:
         )
         assert _label_escopo(perms) == "05ª CAS"
 
+    def test_ap_vira_cap(self):
+        perms = UserPermissions(cpf="1", id_ap_list=[IdWithName(id="33", nome="33")])
+        assert _label_escopo(perms) == "CAP 3.3"
+
+    def test_ap_pontuado_vira_cap(self):
+        perms = UserPermissions(cpf="1", id_ap_list=[IdWithName(id="3.3", nome="3.3")])
+        assert _label_escopo(perms) == "CAP 3.3"
+
+    def test_ap_ja_formatado_nao_duplica_prefixo(self):
+        perms = UserPermissions(
+            cpf="1", id_ap_list=[IdWithName(id="CAP 3.3", nome="CAP 3.3")]
+        )
+        assert _label_escopo(perms) == "CAP 3.3"
+
+    def test_cre_e_cas_com_codigo_viram_nome(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cre_list=[IdWithName(id="03", nome="03")],
+            id_cas_list=[IdWithName(id="5", nome="5")],
+        )
+        assert _label_escopo(perms) == "05ª CAS · 03ª CRE"
+
+    def test_codigo_duplicado_apos_formatacao_nao_repete(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[
+                IdWithName(id="05", nome="05"),
+                IdWithName(id="05ª CAS", nome="05ª CAS"),
+            ],
+        )
+        assert _label_escopo(perms) == "05ª CAS"
+
+    def test_sem_vinculo_e_descartado(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_ap_list=[IdWithName(id="0", nome="0")],
+            id_cas_list=[IdWithName(id="00", nome="00")],
+            id_cre_list=[IdWithName(id="SEM VÍNCULO", nome="SEM VÍNCULO")],
+        )
+        assert _label_escopo(perms) == "Seu escopo de acesso"
+
+    def test_escola_clinica_equipe_nao_aparecem(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cras_list=[IdWithName(id="CRAS ACARI", nome="CRAS ACARI")],
+            id_escola_list=[IdWithName(id="1124", nome="1124")],
+            id_clinica_familia_list=[IdWithName(id="6581994", nome="6581994")],
+            id_equipe_familia_list=[IdWithName(id="0000301256", nome="0000301256")],
+        )
+        assert _label_escopo(perms) == "CRAS ACARI"
+
+    def test_so_escola_cai_no_generico(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_escola_list=[
+                IdWithName(id="1124", nome="1124"),
+                IdWithName(id="596", nome="596"),
+            ],
+        )
+        assert _label_escopo(perms) == "Seu escopo de acesso"
+
+    def test_contagem_ignora_escola_clinica_equipe(self):
+        perms = UserPermissions(
+            cpf="1",
+            id_cas_list=[
+                IdWithName(id="05ª CAS", nome="05ª CAS"),
+                IdWithName(id="06ª CAS", nome="06ª CAS"),
+            ],
+            id_cre_list=[
+                IdWithName(id="03", nome="03"),
+                IdWithName(id="07", nome="07"),
+            ],
+            id_escola_list=[IdWithName(id="1124", nome="1124")],
+        )
+        assert _label_escopo(perms) == "2 CAS · 2 CRE"
+
     def test_sem_unidade_mantem_generico(self):
         assert _label_escopo(UserPermissions(cpf="1")) == "Seu escopo de acesso"
 
