@@ -322,7 +322,11 @@ class TestConsultas:
     def test_cache_key_q3_inclui_semanas(self):
         # A janela do seletor entra na chave — N=1 não reaproveita N=4
         assert _make_cache_key(
-            "q3", "cpf", "cas", "01ª CAS", {"sub_camada": "bairro", "semanas": [_CMP, _REF]}
+            "q3",
+            "cpf",
+            "cas",
+            "01ª CAS",
+            {"sub_camada": "bairro", "semanas": [_CMP, _REF]},
         ) != _make_cache_key(
             "q3", "cpf", "cas", "01ª CAS", {"sub_camada": "bairro", "semanas": [_REF]}
         )

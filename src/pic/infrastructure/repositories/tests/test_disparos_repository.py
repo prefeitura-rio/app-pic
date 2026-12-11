@@ -114,11 +114,7 @@ class FakeDataProxy:
                 request=request,
             )
 
-        rows = [
-            row
-            for row in self.rows
-            if self._matches(row, request.url.params)
-        ]
+        rows = [row for row in self.rows if self._matches(row, request.url.params)]
         return httpx.Response(200, json=rows, request=request)
 
 
@@ -308,9 +304,7 @@ async def test_get_disparos_returns_none_on_api_error(make_repo):
 @pytest.mark.asyncio
 async def test_get_disparos_returns_none_on_transport_error(make_repo):
     repo, fake = make_repo([])
-    fake.transport_error = httpx.ConnectError(
-        "connection refused", request=None
-    )
+    fake.transport_error = httpx.ConnectError("connection refused", request=None)
 
     disparos = await repo.get_disparos("00325420412")
 

@@ -83,7 +83,6 @@ def _make_user_record() -> UserAccessRecord:
 class TestAdminMe:
     @pytest.mark.asyncio
     async def test_get_me_200(self, client):
-
         def _override_use_case():
             uc = MagicMock(spec=GetCurrentUserUseCase)
             uc.execute.return_value = _make_user_record()
@@ -192,7 +191,6 @@ class TestAdminUpsertUser:
 class TestAdminDeleteUser:
     @pytest.mark.asyncio
     async def test_delete_user_204(self, client):
-
         def _override_use_case():
             uc = MagicMock(spec=DeleteUserUseCase)
             uc.execute = AsyncMock(return_value=None)
@@ -247,7 +245,9 @@ class TestAdminBatchPermissions:
             uc.execute = AsyncMock(return_value=mock_result)
             return uc
 
-        app.dependency_overrides[get_batch_update_permissions_use_case] = _override_use_case
+        app.dependency_overrides[get_batch_update_permissions_use_case] = (
+            _override_use_case
+        )
 
         response = await client.put(
             "/api/v2/admin/users-batch/permissions",

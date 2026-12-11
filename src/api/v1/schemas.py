@@ -67,6 +67,7 @@ class CommonFilters(BaseModel):
 
 class GeospatialFilters(BaseModel):
     """Filtros para camadas geoespaciais"""
+
     tipo_camada: str | None = None  # Multi-select
     categoria: str | None = None  # Multi-select
     regional: str | None = None  # Multi-select
@@ -159,6 +160,7 @@ class GeospatialFilterOptions(BaseModel):
 
 class GeospatialPaginatedResponse[T](BaseModel):
     """Resposta paginada específica para geospatial com seus próprios filtros"""
+
     meta: PaginationMeta
     data: list[T]
     filters: GeospatialFilterOptions | None = None
@@ -211,6 +213,7 @@ class FiltroEquipamento(BaseModel):
 
 class EnderecoSMS(BaseModel):
     """Endereço estruturado vindo da tabela SMS (campo JSON serializado)"""
+
     endereco: str | None = None
     complemento: str | None = None
     bairro: str | None = None
@@ -219,10 +222,12 @@ class EnderecoSMS(BaseModel):
     longitude: float | None = None
     latitude: float | None = None
 
+
 class DetalhesProtocoloParticipante(BaseModel):
     """
     Apresenta os detalhes de um protocolo específico para um participante, em específico o motivo para as irregularidades, caso existam.
     """
+
     id_membro_familia: str | None = None
     cpf: str | None = None
     nome: str | None = None
@@ -234,21 +239,25 @@ class DetalhesProtocoloParticipante(BaseModel):
     protocolo_motivo: str | None = None
     protocolo_debug: str | None = None
 
+
 class ProtocoloMotivoDetalhe(BaseModel):
     """
-        Apresenta os detalhes de um motivo de irregularidade de um protocolo específico, incluindo a fonte e a data da partição.
+    Apresenta os detalhes de um motivo de irregularidade de um protocolo específico, incluindo a fonte e a data da partição.
     """
+
     fonte: str
     data_particao: str | None = None
 
+
 class ProtocoloMotivo(BaseModel):
     """
-        Apresenta os detalhes de um motivo de irregularidade de um protocolo específico, incluindo a fonte e a data da partição.
+    Apresenta os detalhes de um motivo de irregularidade de um protocolo específico, incluindo a fonte e a data da partição.
     """
+
     motivos: list[str]
     detalhes: dict[str, ProtocoloMotivoDetalhe] = {}
 
-    @model_validator(mode='before')
+    @model_validator(mode="before")
     @classmethod
     def parse_json_string(cls, data):
         if isinstance(data, str):
@@ -261,6 +270,7 @@ class ProtocoloMotivo(BaseModel):
             data["detalhes"] = {k: v for k, v in detalhes.items() if v is not None}
         return data
 
+
 class ProtocoloListagemItem(BaseModel):
     """Item individual da lista de protocolos do participante"""
 
@@ -270,7 +280,9 @@ class ProtocoloListagemItem(BaseModel):
     status: str | None = None
     irregular_indicador: bool | None = None
     protocolo_status_label: str | None = None
-    protocolo_motivo: ProtocoloMotivo | None = None  # array de strings com os motivos de irregularidade
+    protocolo_motivo: ProtocoloMotivo | None = (
+        None  # array de strings com os motivos de irregularidade
+    )
 
     @model_serializer(mode="wrap")
     def _drop_none_motivo(self, handler, info):
@@ -457,11 +469,15 @@ class GeospatialLayer(BaseModel):
 
     tipo_camada: str | None = None  # "equipamento", "divisao_administrativa", etc
     tipo_geometria: str | None = None  # "POINT", "POLYGON", "MULTIPOLYGON", etc
-    categoria: str | None = None  # "escola", "cras", "clinica", "ap", "cre", "bairro", etc
+    categoria: str | None = (
+        None  # "escola", "cras", "clinica", "ap", "cre", "bairro", etc
+    )
     id: str | None = None  # Identificador único do item
     id_unico: str | None = None  # Identificador único alternativo
     nome: str | None = None  # Nome do equipamento/área
-    geometry_geojson: str | None = None  # GeoJSON da geometria (convertido de GEOGRAPHY)
+    geometry_geojson: str | None = (
+        None  # GeoJSON da geometria (convertido de GEOGRAPHY)
+    )
     regional: str | None = None  # Regional (CRE, AP, CAS)
     bairro: str | None = None
     regiao_administrativa: str | None = None

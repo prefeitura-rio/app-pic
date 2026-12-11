@@ -14,7 +14,10 @@ def _perms(**kwargs):
 
 
 def test_super_admin_sem_filtro():
-    assert _perms(is_super_admin=True, secretarias_acesso=[]).protocol_secretarias_filter() is None
+    assert (
+        _perms(is_super_admin=True, secretarias_acesso=[]).protocol_secretarias_filter()
+        is None
+    )
 
 
 def test_tres_secretarias_sem_filtro():

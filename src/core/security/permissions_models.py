@@ -4,6 +4,7 @@ Data models for CPF-based data governance.
 This module defines the permission models used to control user access
 to data based on their assigned facility IDs (CRAS, schools, CRE, etc).
 """
+
 import logging
 
 from pydantic import BaseModel
@@ -19,6 +20,7 @@ __all__ = ["IdWithName", "PermissionDeniedError", "UserPermissions"]
 
 class PermissionDeniedError(Exception):
     """Raised when user doesn't have permission to access data"""
+
     pass
 
 
@@ -28,6 +30,7 @@ class UserPermissions(BaseModel):
 
     Defines which facility IDs a user has access to and their admin status.
     """
+
     cpf: str
     email: str | None = None
     is_admin: bool = False

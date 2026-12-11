@@ -1,6 +1,7 @@
 """
 Utilitários para manipulação e normalização de texto.
 """
+
 import unicodedata
 
 

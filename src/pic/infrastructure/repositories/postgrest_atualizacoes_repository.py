@@ -307,7 +307,11 @@ class PostgrestAtualizacoesRepository(IAtualizacoesRepository):
         escolhe o local e o delta acompanha a janela do seletor.
         """
         cache_key = _make_cache_key(
-            "q3", user_id, camada, regiao, {"sub_camada": sub_camada, "semanas": semanas}
+            "q3",
+            user_id,
+            camada,
+            regiao,
+            {"sub_camada": sub_camada, "semanas": semanas},
         )
         if not bypass_cache:
             cached = await self._get_json(cache_key, "q3")

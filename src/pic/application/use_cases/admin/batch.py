@@ -63,12 +63,20 @@ class BatchImportUsersUseCase:
 
             cpf_error = _validate_cpf(cpf)
             if cpf_error:
-                errors.append(BatchImportError(row=row_idx, cpf=cpf_raw_str, error=cpf_error))
-                imported_users.append(ImportedUser(
-                    cpf=cpf_raw_str or "", nome=row.get("nome"), email=row.get("email"),
-                    ocupacao=row.get("ocupacao"), secretaria=row.get("secretaria"),
-                    status="error", error_message=cpf_error,
-                ))
+                errors.append(
+                    BatchImportError(row=row_idx, cpf=cpf_raw_str, error=cpf_error)
+                )
+                imported_users.append(
+                    ImportedUser(
+                        cpf=cpf_raw_str or "",
+                        nome=row.get("nome"),
+                        email=row.get("email"),
+                        ocupacao=row.get("ocupacao"),
+                        secretaria=row.get("secretaria"),
+                        status="error",
+                        error_message=cpf_error,
+                    )
+                )
                 continue
 
             if cpf in existing_cpfs:
@@ -84,27 +92,38 @@ class BatchImportUsersUseCase:
                         "id_cre_list": user_dict.get("id_cre_list"),
                         "id_ap_list": user_dict.get("id_ap_list"),
                         "id_cas_list": user_dict.get("id_cas_list"),
-                        "id_clinica_familia_list": user_dict.get("id_clinica_familia_list"),
-                        "id_equipe_familia_list": user_dict.get("id_equipe_familia_list"),
+                        "id_clinica_familia_list": user_dict.get(
+                            "id_clinica_familia_list"
+                        ),
+                        "id_equipe_familia_list": user_dict.get(
+                            "id_equipe_familia_list"
+                        ),
                         "secretarias_acesso": user_dict.get("secretarias_acesso"),
                     }
 
-                imported_users.append(ImportedUser(
-                    cpf=cpf,
-                    nome=row.get("nome") or user_dict.get("nome"),
-                    email=row.get("email") or user_dict.get("email"),
-                    ocupacao=row.get("ocupacao") or user_dict.get("ocupacao"),
-                    secretaria=row.get("secretaria") or user_dict.get("secretaria"),
-                    status="exists",
-                    **existing_perms,
-                ))
+                imported_users.append(
+                    ImportedUser(
+                        cpf=cpf,
+                        nome=row.get("nome") or user_dict.get("nome"),
+                        email=row.get("email") or user_dict.get("email"),
+                        ocupacao=row.get("ocupacao") or user_dict.get("ocupacao"),
+                        secretaria=row.get("secretaria") or user_dict.get("secretaria"),
+                        status="exists",
+                        **existing_perms,
+                    )
+                )
                 continue
 
-            imported_users.append(ImportedUser(
-                cpf=cpf, nome=row.get("nome"), email=row.get("email"),
-                ocupacao=row.get("ocupacao"), secretaria=row.get("secretaria"),
-                status="new",
-            ))
+            imported_users.append(
+                ImportedUser(
+                    cpf=cpf,
+                    nome=row.get("nome"),
+                    email=row.get("email"),
+                    ocupacao=row.get("ocupacao"),
+                    secretaria=row.get("secretaria"),
+                    status="new",
+                )
+            )
 
         new_count = len([u for u in imported_users if u.status == "new"])
 
@@ -131,7 +150,9 @@ class BatchUpdatePermissionsUseCase:
         if not request.users:
             raise ValidationError("Lista de usuarios vazia")
 
-        logger.info(f"Atualizando permissoes em batch para {len(request.users)} usuarios")
+        logger.info(
+            f"Atualizando permissoes em batch para {len(request.users)} usuarios"
+        )
 
         target_ids_dict: dict[str, Any] = {
             "id_cras_list": request.id_cras_list,
@@ -142,13 +163,19 @@ class BatchUpdatePermissionsUseCase:
             "id_clinica_familia_list": request.id_clinica_familia_list,
             "id_equipe_familia_list": request.id_equipe_familia_list,
         }
-        target_ids_to_validate = {k: v for k, v in target_ids_dict.items() if v is not None}
+        target_ids_to_validate = {
+            k: v for k, v in target_ids_dict.items() if v is not None
+        }
 
         if target_ids_to_validate:
             validate_segmented_admin_can_manage(permissions, target_ids_to_validate)
         if request.secretarias_acesso is not None:
-            validate_secretarias_acesso_permission(permissions, request.secretarias_acesso)
-        validate_equipment_secretaria_consistency(target_ids_dict, request.secretarias_acesso)
+            validate_secretarias_acesso_permission(
+                permissions, request.secretarias_acesso
+            )
+        validate_equipment_secretaria_consistency(
+            target_ids_dict, request.secretarias_acesso
+        )
 
         permission_value = calculate_permission(request.is_admin, False)
 
@@ -158,7 +185,9 @@ class BatchUpdatePermissionsUseCase:
         for user_data in request.users:
             cpf = _sanitize_cpf(user_data.cpf)
             if not cpf or len(cpf) != 11:
-                errors.append(BatchPermissionsError(cpf=user_data.cpf, error="CPF invalido"))
+                errors.append(
+                    BatchPermissionsError(cpf=user_data.cpf, error="CPF invalido")
+                )
                 continue
             cpf_to_user_data[cpf] = user_data
 
@@ -180,22 +209,38 @@ class BatchUpdatePermissionsUseCase:
             if cpf in existing_users:
                 target_user = existing_users[cpf]
                 if permissions.is_super_admin and target_user["is_super_admin"]:
-                    errors.append(BatchPermissionsError(cpf=cpf, error="Super admins nao podem editar outros super admins"))
+                    errors.append(
+                        BatchPermissionsError(
+                            cpf=cpf,
+                            error="Super admins nao podem editar outros super admins",
+                        )
+                    )
                     continue
-                if not permissions.is_super_admin and (target_user["is_admin"] or target_user["is_super_admin"]):
-                    errors.append(BatchPermissionsError(cpf=cpf, error="Admins nao podem editar outros admins ou super admins"))
+                if not permissions.is_super_admin and (
+                    target_user["is_admin"] or target_user["is_super_admin"]
+                ):
+                    errors.append(
+                        BatchPermissionsError(
+                            cpf=cpf,
+                            error="Admins nao podem editar outros admins ou super admins",
+                        )
+                    )
                     continue
 
-            valid_users.append({
-                "cpf": cpf,
-                "nome": user_data.nome,
-                "email": user_data.email,
-                "ocupacao": user_data.ocupacao,
-                "secretaria": user_data.secretaria,
-            })
+            valid_users.append(
+                {
+                    "cpf": cpf,
+                    "nome": user_data.nome,
+                    "email": user_data.email,
+                    "ocupacao": user_data.ocupacao,
+                    "secretaria": user_data.secretaria,
+                }
+            )
 
         if not valid_users:
-            return BatchPermissionsResult(total=len(request.users), updated=0, errors=errors)
+            return BatchPermissionsResult(
+                total=len(request.users), updated=0, errors=errors
+            )
 
         id_lists = {
             "id_cras_list": request.id_cras_list,

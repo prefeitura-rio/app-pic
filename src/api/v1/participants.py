@@ -241,11 +241,9 @@ async def get_participants(
 
             cpfs_pagina = [p["cpf"] for p in data_json if p.get("cpf")]
             if cpfs_pagina:
-                df_lookup = (
-                    df_motivos
-                    .select(["cpf", "protocolo_id", "protocolo_motivo"])
-                    .filter(pl.col("cpf").is_in(cpfs_pagina))
-                )
+                df_lookup = df_motivos.select(
+                    ["cpf", "protocolo_id", "protocolo_motivo"]
+                ).filter(pl.col("cpf").is_in(cpfs_pagina))
 
                 lookup = {}
                 for row in df_lookup.iter_rows(named=True):
@@ -253,7 +251,7 @@ async def get_participants(
 
                 for participant in data_json:
                     cpf = participant.get("cpf")
-                    for protocolo in (participant.get("protocolo_listagem") or []):
+                    for protocolo in participant.get("protocolo_listagem") or []:
                         if protocolo.get("irregular_indicador"):
                             protocolo["protocolo_motivo"] = lookup.get(
                                 (cpf, protocolo.get("id")), None
@@ -439,7 +437,7 @@ def _escape_csv(value: object) -> str:
 def _df_to_csv_stream(df: pl.DataFrame):
     DELIM = _DELIMITER
     header_line = DELIM.join(_CSV_HEADERS)
-    yield ("\uFEFF" + header_line + "\n").encode("utf-8")
+    yield ("\ufeff" + header_line + "\n").encode("utf-8")
 
     rows_buffer: list[str] = []
 
@@ -569,7 +567,9 @@ async def export_participants_csv(
             if filter_key in PARTICIPANT_FILTER_COLUMN_MAP:
                 column_name = PARTICIPANT_FILTER_COLUMN_MAP[filter_key]
                 if isinstance(filter_value, str) and "|" in filter_value:
-                    filter_value = [v.strip() for v in filter_value.split("|") if v.strip()]
+                    filter_value = [
+                        v.strip() for v in filter_value.split("|") if v.strip()
+                    ]
                 column_filters[column_name] = filter_value
 
         sort_column = None

@@ -23,6 +23,7 @@ except ImportError:
 @dataclass
 class MemoryCacheEntry:
     """Entrada do cache em memória com TTL."""
+
     data: Any
     expires_at: float
 
@@ -66,8 +67,7 @@ class InMemoryCache:
                 logger.info(f"🧠 Memory cache EVICTED {oldest_key[:16]}... (LRU)")
 
             self._cache[key] = MemoryCacheEntry(
-                data=data,
-                expires_at=time.time() + ttl_seconds
+                data=data, expires_at=time.time() + ttl_seconds
             )
 
     def delete(self, key: str) -> None:

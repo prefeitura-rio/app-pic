@@ -46,16 +46,15 @@ def execute_query(
     # OTIMIZAÇÃO: BigQuery → Arrow → Polars (evita Pandas overhead)
     arrow_table = result.to_arrow()
     result_df = pl.from_arrow(arrow_table)
-    logger.info(f"BigQuery returned {len(result_df)} rows as Polars DataFrame (via Arrow)")
+    logger.info(
+        f"BigQuery returned {len(result_df)} rows as Polars DataFrame (via Arrow)"
+    )
 
     return result_df
 
 
 def build_update_query(
-    table: str,
-    updates: dict,
-    where_field: str,
-    where_value: str
+    table: str, updates: dict, where_field: str, where_value: str
 ) -> tuple[str, list[bigquery.ScalarQueryParameter]]:
     """
     Constrói UPDATE query parametrizada de forma segura.
@@ -107,7 +106,7 @@ def build_update_query(
     # Build query
     query = f"""
         UPDATE `{table}`
-        SET {', '.join(set_clauses)}
+        SET {", ".join(set_clauses)}
         WHERE {where_field} = @{where_field}
     """
 

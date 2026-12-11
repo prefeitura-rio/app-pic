@@ -103,9 +103,7 @@ class PostgrestDisparosRepository(DisparosRepository):
                     lambda count=None: (
                         self._client.table(TABLE_DISPAROS)
                         .select(_DISPARO_SELECT)
-                        .filter(
-                            "id_membro_familia", "eq", str(id_membro_familia)
-                        )
+                        .filter("id_membro_familia", "eq", str(id_membro_familia))
                         .eq("janela_dias", DISPARO_JANELA_DIAS)
                         .filter("disparo_na_janela_indicador", "is", "true")
                     ),

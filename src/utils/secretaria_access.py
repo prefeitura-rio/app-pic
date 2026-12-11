@@ -71,57 +71,66 @@ def filter_and_recalculate_by_secretaria(
 
     # IMPORTANTE: Só aplicar se o DataFrame tiver protocolo_listagem (tabela dashboard não tem)
     if "protocolo_listagem" not in df.columns:
-        logger.warning("⚠️ DataFrame não tem coluna protocolo_listagem - skip filtro de protocolos")
+        logger.warning(
+            "⚠️ DataFrame não tem coluna protocolo_listagem - skip filtro de protocolos"
+        )
         return df
 
     # Vazio = sem acesso a nenhum protocolo (remover todos)
     if not secretarias_acesso:
-        logger.info("🚫 Usuário sem acesso a protocolos - removendo todos os protocolos")
+        logger.info(
+            "🚫 Usuário sem acesso a protocolos - removendo todos os protocolos"
+        )
         # Esvaziar lista de protocolos mantendo o schema (filtrar com condição impossível)
-        df_filtered = df.with_columns([
-            pl.when(pl.col("protocolo_listagem").is_not_null())
-            .then(
-                pl.col("protocolo_listagem").list.eval(
-                    pl.element().filter(
-                        pl.element().struct.field("id") == "__IMPOSSIVEL__"  # Condição impossível = lista vazia
+        df_filtered = df.with_columns(
+            [
+                pl.when(pl.col("protocolo_listagem").is_not_null())
+                .then(
+                    pl.col("protocolo_listagem").list.eval(
+                        pl.element().filter(
+                            pl.element().struct.field("id")
+                            == "__IMPOSSIVEL__"  # Condição impossível = lista vazia
+                        )
                     )
                 )
-            )
-            .otherwise(pl.lit([]))
-            .alias("protocolo_listagem")
-        ])
+                .otherwise(pl.lit([]))
+                .alias("protocolo_listagem")
+            ]
+        )
         # Não remover participantes (diferente de secretaria específica)
         # Apenas recalcular contadores (todos vão para null)
         df_filtered = _recalculate_secretaria_counters(df_filtered, secretarias_acesso)
         # Recalcular frações (todas null)
         df_filtered = _recalculate_fractions(df_filtered)
         # Recalcular situacao (null)
-        df_filtered = df_filtered.with_columns([
-            pl.lit(None).alias("situacao")
-        ])
-        logger.info(f"✅ Removidos todos os protocolos: {len(df_filtered)} participantes")
+        df_filtered = df_filtered.with_columns([pl.lit(None).alias("situacao")])
+        logger.info(
+            f"✅ Removidos todos os protocolos: {len(df_filtered)} participantes"
+        )
         return df_filtered
 
     logger.info(f"🔒 Filtrando protocolos por secretarias: {secretarias_acesso}")
 
     # 1. Filtrar array protocolo_listagem para manter só as secretarias permitidas
-    df_filtered = df.with_columns([
-        pl.when(pl.col("protocolo_listagem").is_not_null())
-        .then(
-            pl.col("protocolo_listagem").list.eval(
-                pl.element().filter(
-                    pl.element().struct.field("secretaria").is_in(secretarias_acesso)
+    df_filtered = df.with_columns(
+        [
+            pl.when(pl.col("protocolo_listagem").is_not_null())
+            .then(
+                pl.col("protocolo_listagem").list.eval(
+                    pl.element().filter(
+                        pl.element()
+                        .struct.field("secretaria")
+                        .is_in(secretarias_acesso)
+                    )
                 )
             )
-        )
-        .otherwise(pl.lit([]))
-        .alias("protocolo_listagem")
-    ])
+            .otherwise(pl.lit([]))
+            .alias("protocolo_listagem")
+        ]
+    )
 
     # 2. Remover participantes sem protocolos nas secretarias permitidas
-    df_filtered = df_filtered.filter(
-        pl.col("protocolo_listagem").list.len() > 0
-    )
+    df_filtered = df_filtered.filter(pl.col("protocolo_listagem").list.len() > 0)
 
     # 3. Recalcular contadores totais (soma de todas as secretarias permitidas)
     df_filtered = _recalculate_total_counters(df_filtered)
@@ -136,7 +145,9 @@ def filter_and_recalculate_by_secretaria(
     # 6. Recalcular frações
     df_filtered = _recalculate_fractions(df_filtered)
 
-    logger.info(f"✅ Filtrado: {len(df_filtered)} participantes com protocolos {secretarias_acesso}")
+    logger.info(
+        f"✅ Filtrado: {len(df_filtered)} participantes com protocolos {secretarias_acesso}"
+    )
 
     return df_filtered
 
@@ -144,25 +155,33 @@ def filter_and_recalculate_by_secretaria(
 def _recalculate_total_counters(df: pl.DataFrame) -> pl.DataFrame:
     """Recalcula contadores totais baseado no array protocolo_listagem filtrado."""
     # IMPORTANTE: irregular_indicador vem como STRING ("true"/"false"), não boolean
-    return df.with_columns([
-        # Total geral
-        pl.col("protocolo_listagem").list.len().cast(pl.Int64).alias("total_protocolos"),
-
-        # Contar irregulares (irregular_indicador == "true")
-        pl.col("protocolo_listagem").list.eval(
-            pl.element().struct.field("irregular_indicador") == "true"
-        ).list.sum().cast(pl.Int64).alias("total_protocolos_irregular"),
-
-        # Contar atenção (protocolo_status_label == "Atenção")
-        pl.col("protocolo_listagem").list.eval(
-            pl.element().struct.field("protocolo_status_label") == "Atenção"
-        ).list.sum().cast(pl.Int64).alias("total_protocolos_atencao"),
-
-        # Contar regulares (protocolo_status_label == "Regular")
-        pl.col("protocolo_listagem").list.eval(
-            pl.element().struct.field("protocolo_status_label") == "Regular"
-        ).list.sum().cast(pl.Int64).alias("total_protocolos_regular"),
-    ])
+    return df.with_columns(
+        [
+            # Total geral
+            pl.col("protocolo_listagem")
+            .list.len()
+            .cast(pl.Int64)
+            .alias("total_protocolos"),
+            # Contar irregulares (irregular_indicador == "true")
+            pl.col("protocolo_listagem")
+            .list.eval(pl.element().struct.field("irregular_indicador") == "true")
+            .list.sum()
+            .cast(pl.Int64)
+            .alias("total_protocolos_irregular"),
+            # Contar atenção (protocolo_status_label == "Atenção")
+            pl.col("protocolo_listagem")
+            .list.eval(pl.element().struct.field("protocolo_status_label") == "Atenção")
+            .list.sum()
+            .cast(pl.Int64)
+            .alias("total_protocolos_atencao"),
+            # Contar regulares (protocolo_status_label == "Regular")
+            pl.col("protocolo_listagem")
+            .list.eval(pl.element().struct.field("protocolo_status_label") == "Regular")
+            .list.sum()
+            .cast(pl.Int64)
+            .alias("total_protocolos_regular"),
+        ]
+    )
 
 
 def _recalculate_secretaria_counters(
@@ -190,28 +209,50 @@ def _recalculate_secretaria_counters(
             sec_field = pl.element().struct.field("secretaria") == sec_code
 
             columns.append(
-                pl.col("protocolo_listagem").list.eval(sec_field)
-                .list.sum().cast(pl.Int64).alias(f"{prefix}_protocolos_total")
+                pl.col("protocolo_listagem")
+                .list.eval(sec_field)
+                .list.sum()
+                .cast(pl.Int64)
+                .alias(f"{prefix}_protocolos_total")
             )
             columns.append(
-                pl.col("protocolo_listagem").list.eval(
-                    sec_field & (pl.element().struct.field("irregular_indicador") == "true")
-                ).list.sum().cast(pl.Int64).alias(f"{prefix}_protocolos_irregular")
+                pl.col("protocolo_listagem")
+                .list.eval(
+                    sec_field
+                    & (pl.element().struct.field("irregular_indicador") == "true")
+                )
+                .list.sum()
+                .cast(pl.Int64)
+                .alias(f"{prefix}_protocolos_irregular")
             )
             columns.append(
-                pl.col("protocolo_listagem").list.eval(
-                    sec_field & (pl.element().struct.field("protocolo_status_label") == "Atenção")
-                ).list.sum().cast(pl.Int64).alias(f"{prefix}_protocolos_atencao")
+                pl.col("protocolo_listagem")
+                .list.eval(
+                    sec_field
+                    & (pl.element().struct.field("protocolo_status_label") == "Atenção")
+                )
+                .list.sum()
+                .cast(pl.Int64)
+                .alias(f"{prefix}_protocolos_atencao")
             )
             columns.append(
-                pl.col("protocolo_listagem").list.eval(
-                    sec_field & (pl.element().struct.field("protocolo_status_label") == "Regular")
-                ).list.sum().cast(pl.Int64).alias(f"{prefix}_protocolos_regular")
+                pl.col("protocolo_listagem")
+                .list.eval(
+                    sec_field
+                    & (pl.element().struct.field("protocolo_status_label") == "Regular")
+                )
+                .list.sum()
+                .cast(pl.Int64)
+                .alias(f"{prefix}_protocolos_regular")
             )
         else:
             for suffix in COUNTER_SUFFIXES:
                 sec_suffix = "_total" if suffix == "" else suffix
-                columns.append(pl.lit(None).cast(pl.Int64).alias(f"{prefix}_protocolos{sec_suffix}"))
+                columns.append(
+                    pl.lit(None)
+                    .cast(pl.Int64)
+                    .alias(f"{prefix}_protocolos{sec_suffix}")
+                )
 
     return df.with_columns(columns)
 
@@ -228,8 +269,9 @@ def _recalculate_fractions(df: pl.DataFrame) -> pl.DataFrame:
     fraction_columns.append(
         pl.when(pl.col("total_protocolos").is_not_null())
         .then(
-            pl.col("total_protocolos_regular").cast(pl.Utf8) + "/" +
-            pl.col("total_protocolos").cast(pl.Utf8)
+            pl.col("total_protocolos_regular").cast(pl.Utf8)
+            + "/"
+            + pl.col("total_protocolos").cast(pl.Utf8)
         )
         .otherwise(pl.lit(None).cast(pl.Utf8))
         .alias("total_fracao")
@@ -240,8 +282,9 @@ def _recalculate_fractions(df: pl.DataFrame) -> pl.DataFrame:
         fraction_columns.append(
             pl.when(pl.col(f"{prefix}_protocolos_total").is_not_null())
             .then(
-                pl.col(f"{prefix}_protocolos_regular").cast(pl.Utf8) + "/" +
-                pl.col(f"{prefix}_protocolos_total").cast(pl.Utf8)
+                pl.col(f"{prefix}_protocolos_regular").cast(pl.Utf8)
+                + "/"
+                + pl.col(f"{prefix}_protocolos_total").cast(pl.Utf8)
             )
             .otherwise(pl.lit(None).cast(pl.Utf8))
             .alias(f"{prefix}_fracao")
@@ -252,13 +295,18 @@ def _recalculate_fractions(df: pl.DataFrame) -> pl.DataFrame:
 
 def _recalculate_situacao(df: pl.DataFrame) -> pl.DataFrame:
     """Recalcula coluna situacao baseado nos contadores filtrados."""
-    return df.with_columns([
-        pl.when(pl.col("total_protocolos") == 0)
-        .then(pl.lit("Sem protocolos"))
-        .when(pl.col("total_protocolos_irregular") == 0)
-        .then(pl.lit("Regular"))
-        .when((pl.col("total_protocolos_irregular") > 0) & (pl.col("total_protocolos_atencao") == 0))
-        .then(pl.lit("Irregular"))
-        .otherwise(pl.lit("Atenção"))
-        .alias("situacao")
-    ])
+    return df.with_columns(
+        [
+            pl.when(pl.col("total_protocolos") == 0)
+            .then(pl.lit("Sem protocolos"))
+            .when(pl.col("total_protocolos_irregular") == 0)
+            .then(pl.lit("Regular"))
+            .when(
+                (pl.col("total_protocolos_irregular") > 0)
+                & (pl.col("total_protocolos_atencao") == 0)
+            )
+            .then(pl.lit("Irregular"))
+            .otherwise(pl.lit("Atenção"))
+            .alias("situacao")
+        ]
+    )

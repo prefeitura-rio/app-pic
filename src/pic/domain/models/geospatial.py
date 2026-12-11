@@ -118,8 +118,6 @@ def geospatial_filters_to_columns(
             continue
         column_name = GEOSPATIAL_FILTER_COLUMN_MAP[filter_key]
         if isinstance(filter_value, str) and "," in filter_value:
-            filter_value = [
-                v.strip() for v in filter_value.split(",") if v.strip()
-            ]
+            filter_value = [v.strip() for v in filter_value.split(",") if v.strip()]
         column_filters[column_name] = filter_value
     return column_filters

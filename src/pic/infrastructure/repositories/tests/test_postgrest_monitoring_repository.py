@@ -235,12 +235,16 @@ class TestCacheKeys:
         base = _make_series_key("cpf", "a", MonitoringFilters())
         assert base != _make_series_key("outro", "a", MonitoringFilters())
         assert base != _make_series_key("cpf", "b", MonitoringFilters())
-        assert base != _make_series_key("cpf", "a", MonitoringFilters(grupo=["Criança"]))
+        assert base != _make_series_key(
+            "cpf", "a", MonitoringFilters(grupo=["Criança"])
+        )
         assert base == _make_series_key("cpf", "a", MonitoringFilters())
         # Ordem da lista não altera a chave
         assert _make_series_key(
             "cpf", "a", MonitoringFilters(grupo=["Criança", "Gestante"])
-        ) == _make_series_key("cpf", "a", MonitoringFilters(grupo=["Gestante", "Criança"]))
+        ) == _make_series_key(
+            "cpf", "a", MonitoringFilters(grupo=["Gestante", "Criança"])
+        )
         # Mesmo para a seleção de regiões (OR)
         assert _make_series_key(
             "cpf", "a", MonitoringFilters(camada="bairro", regiao=["A", "B"])

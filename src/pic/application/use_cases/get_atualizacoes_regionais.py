@@ -385,9 +385,7 @@ class GetAtualizacoesRegionaisUseCase:
         inicio_serie = (ref - timedelta(days=_SEMANA_DIAS * pontos)).isoformat()
         if inicio_serie in by_week:
             validas.add(inicio_serie)
-        cmp_iso = (
-            ref - timedelta(days=_SEMANA_DIAS * semanas_comparacao)
-        ).isoformat()
+        cmp_iso = (ref - timedelta(days=_SEMANA_DIAS * semanas_comparacao)).isoformat()
         if cmp_iso in by_week:
             validas.add(cmp_iso)
         return validas
@@ -614,7 +612,9 @@ class GetAtualizacoesRegionaisUseCase:
                 can_view_atualizacoes=False, meta=meta, data=None
             )
         if (camada is None) != (regiao is None):
-            raise ValueError("camada e regiao devem ser passadas juntas (ou ambas omitidas)")
+            raise ValueError(
+                "camada e regiao devem ser passadas juntas (ou ambas omitidas)"
+            )
         if camada is not None and camada not in CAMADAS_SUPORTADAS:
             raise ValueError(
                 f"Camada {camada!r} não suportada (esperado: {CAMADAS_SUPORTADAS})"
