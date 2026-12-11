@@ -58,7 +58,9 @@ NO_ACCESS = UserPermissions(
 )
 
 
-def resumo_row(membro_id: str, bairro: str = "Centro", situacao: str = "Atenção", **overrides):
+def resumo_row(
+    membro_id: str, bairro: str = "Centro", situacao: str = "Atenção", **overrides
+):
     """One `endpoint_participante_resumo` row (pre-aggregated counters)."""
     row = {
         "id_familia": f"FAM-{membro_id}",
@@ -207,13 +209,10 @@ class FakeDataProxy:
                 # ilike) are ignored, mirroring the old fake.
                 terms = value.strip("()").split(",")
                 supported = [
-                    term
-                    for term in terms
-                    if FakeDataProxy._or_term_supported(term)
+                    term for term in terms if FakeDataProxy._or_term_supported(term)
                 ]
                 if supported and not any(
-                    FakeDataProxy._matches_or_term(row, term)
-                    for term in supported
+                    FakeDataProxy._matches_or_term(row, term) for term in supported
                 ):
                     return False
                 continue
@@ -287,8 +286,7 @@ class FakeDataProxy:
         if select and select != "*":
             items = list(select.split(","))
             if all(
-                item.endswith(".count()") or item.endswith(".max()")
-                for item in items
+                item.endswith(".count()") or item.endswith(".max()") for item in items
             ):
                 single: dict[str, int | None] = {}
                 for item in items:
@@ -365,7 +363,9 @@ async def test_list_pushes_filters_sort_pagination_and_user_token(make_repo):
     assert sent.url.path == "/endpoint_participante_protocolos_wide"
     params = sent.url.params
     select = params["select"]
-    assert select.startswith("id_familia,id_membro_familia,nome,cpf,grupo,bairro,idade,status,raca")
+    assert select.startswith(
+        "id_familia,id_membro_familia,nome,cpf,grupo,bairro,idade,status,raca"
+    )
     assert "situacao" in select
     assert "total_fracao" in select
     assert "total_protocolos_irregular" in select
@@ -401,9 +401,7 @@ async def test_forced_descricao_outside_access_raises_forbidden(make_repo):
 
     with pytest.raises(ForbiddenError):
         await repo.list_participants(
-            filters=FilterCriteria(
-                protocolo_descricao="sms_vacinacao_pentavalente"
-            ),
+            filters=FilterCriteria(protocolo_descricao="sms_vacinacao_pentavalente"),
             pagination=PaginationParams(),
             sort=SortParams(),
             permissions=PARTIAL_SMAS,
@@ -451,9 +449,7 @@ async def test_forced_secretaria_unknown_value_raises_validation_error(make_repo
 
 
 async def test_own_secretaria_protocol_filters_pass_validation(make_repo):
-    rows = [
-        wide_row("1", protocolos={"smas_acesso_alimentacao": "Atenção"})
-    ]
+    rows = [wide_row("1", protocolos={"smas_acesso_alimentacao": "Atenção"})]
     repo, fake = make_repo({"endpoint_participante_protocolos_wide": rows})
 
     data, _ = await repo.list_participants(
@@ -556,7 +552,9 @@ async def test_list_busca_ativa_single_secretaria_uses_or_is_true(make_repo):
         sort=SortParams(),
         permissions=SUPER_ADMIN,
     )
-    assert fake.requests[0].url.params["or"] == "(busca_ativa_smas_30d_indicador.is.true)"
+    assert (
+        fake.requests[0].url.params["or"] == "(busca_ativa_smas_30d_indicador.is.true)"
+    )
 
 
 async def test_list_busca_ativa_multi_secretaria_uses_or(make_repo):
@@ -572,7 +570,7 @@ async def test_list_busca_ativa_multi_secretaria_uses_or(make_repo):
     )
 
 
-async def test_list_busca_ativa_sme_ignored_when_mixed(make_repo):
+async def test_list_busca_ativa_sme_mixed_uses_two_terms(make_repo):
     repo, fake = make_repo({"endpoint_participante_protocolos_wide": []})
     await repo.list_participants(
         filters=FilterCriteria(busca_ativa="SME|SMAS"),
@@ -580,24 +578,22 @@ async def test_list_busca_ativa_sme_ignored_when_mixed(make_repo):
         sort=SortParams(),
         permissions=SUPER_ADMIN,
     )
-    # SME has no column: only the SMAS term is emitted.
-    assert fake.requests[0].url.params["or"] == "(busca_ativa_smas_30d_indicador.is.true)"
-
-
-async def test_list_busca_ativa_sme_only_forces_empty(make_repo):
-    repo, fake = make_repo(
-        {"endpoint_participante_protocolos_wide": [resumo_row("1")]}
+    assert fake.requests[0].url.params["or"] == (
+        "(busca_ativa_sme_30d_indicador.is.true,busca_ativa_smas_30d_indicador.is.true)"
     )
-    data, meta = await repo.list_participants(
+
+
+async def test_list_busca_ativa_sme_only_uses_is_true(make_repo):
+    repo, fake = make_repo({"endpoint_participante_protocolos_wide": []})
+    await repo.list_participants(
         filters=FilterCriteria(busca_ativa="SME"),
         pagination=PaginationParams(page=1, page_size=20),
         sort=SortParams(),
         permissions=SUPER_ADMIN,
     )
-    # SME has no column: an always-false filter (`id_membro_familia.is.null`).
-    assert fake.requests[0].url.params["id_membro_familia"] == "is.null"
-    assert data == []
-    assert meta.total_rows == 0
+    assert (
+        fake.requests[0].url.params["or"] == "(busca_ativa_sme_30d_indicador.is.true)"
+    )
 
 
 async def test_list_busca_ativa_invalid_raises_validation_error(make_repo):
@@ -621,9 +617,10 @@ async def test_list_busca_ativa_sem_full_access_uses_not_is_true(make_repo):
         permissions=SUPER_ADMIN,
     )
     params = fake.requests[0].url.params
-    # Full access: both SMAS and SMS columns must be not-true.
+    # Full access: all indicator columns must be not-true.
     assert params["busca_ativa_smas_30d_indicador"] == "not.is.true"
     assert params["busca_ativa_sms_30d_indicador"] == "not.is.true"
+    assert params["busca_ativa_sme_30d_indicador"] == "not.is.true"
     assert "or" not in params
 
 
@@ -653,6 +650,7 @@ async def test_list_busca_ativa_sem_wins_over_secretarias(make_repo):
     # SEM prevails: negative filter, no OR of selected secretarias.
     assert params["busca_ativa_smas_30d_indicador"] == "not.is.true"
     assert params["busca_ativa_sms_30d_indicador"] == "not.is.true"
+    assert params["busca_ativa_sme_30d_indicador"] == "not.is.true"
     assert "or" not in params
 
 
@@ -731,8 +729,10 @@ async def test_list_sort_by_total_uses_irregularidade_column(make_repo):
         sort=SortParams(sort_by="total_fracao", sort_order="asc"),
         permissions=SUPER_ADMIN,
     )
-    assert fake.requests[0].url.params["order"].startswith(
-        "total_protocolos_irregular.asc"
+    assert (
+        fake.requests[0]
+        .url.params["order"]
+        .startswith("total_protocolos_irregular.asc")
     )
 
 
@@ -836,8 +836,10 @@ async def test_list_partial_sort_by_total_uses_secretaria_irregularidade(make_re
         sort=SortParams(sort_by="total_fracao", sort_order="asc"),
         permissions=PARTIAL_SMS,
     )
-    assert fake.requests[0].url.params["order"].startswith(
-        "saude_protocolos_irregular.asc"
+    assert (
+        fake.requests[0]
+        .url.params["order"]
+        .startswith("saude_protocolos_irregular.asc")
     )
 
 
@@ -855,8 +857,10 @@ async def test_list_partial_sort_by_total_with_two_secretarias_uses_global(make_
         sort=SortParams(sort_by="total_fracao", sort_order="asc"),
         permissions=permissions,
     )
-    assert fake.requests[0].url.params["order"].startswith(
-        "total_protocolos_irregular.asc"
+    assert (
+        fake.requests[0]
+        .url.params["order"]
+        .startswith("total_protocolos_irregular.asc")
     )
 
 
@@ -1133,9 +1137,7 @@ async def test_list_protocolo_descricao_and_multi_status_uses_in_per_protocol(
 
 async def test_list_protocolo_filter_pages_have_single_offset_and_limit(make_repo):
     wide_rows = [wide_row(str(i), saude_protocolos_total=1) for i in range(1500)]
-    repo, fake = make_repo(
-        {"endpoint_participante_protocolos_wide": wide_rows}
-    )
+    repo, fake = make_repo({"endpoint_participante_protocolos_wide": wide_rows})
 
     data, _ = await repo.list_participants(
         filters=FilterCriteria(protocolo_secretaria="SMS"),
@@ -1221,9 +1223,7 @@ async def test_list_protocolo_filter_with_no_matches_returns_empty(make_repo):
 async def test_list_protocolo_filter_with_no_secretaria_access_is_forbidden(
     make_repo,
 ):
-    repo, fake = make_repo(
-        {"endpoint_participante_protocolos_wide": [wide_row("1")]}
-    )
+    repo, fake = make_repo({"endpoint_participante_protocolos_wide": [wide_row("1")]})
 
     with pytest.raises(ForbiddenError):
         await repo.list_participants(
@@ -1246,16 +1246,17 @@ class TestRepositoryCache:
         if cached_payload is None:
             redis.get = AsyncMock(return_value=None)
         else:
-            redis.get = AsyncMock(
-                return_value=json.dumps(cached_payload).encode()
-            )
+            redis.get = AsyncMock(return_value=json.dumps(cached_payload).encode())
         redis.set = AsyncMock()
         return redis
 
     @pytest.mark.asyncio
     async def test_cache_miss_writes_to_redis(self, make_repo):
         redis = self._make_redis(None)
-        repo, _ = make_repo({"endpoint_participante_protocolos_wide": [resumo_row("1")]}, redis_client=redis)
+        repo, _ = make_repo(
+            {"endpoint_participante_protocolos_wide": [resumo_row("1")]},
+            redis_client=redis,
+        )
         await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=20),
@@ -1267,7 +1268,10 @@ class TestRepositoryCache:
     @pytest.mark.asyncio
     async def test_non_empty_result_uses_full_ttl(self, make_repo):
         redis = self._make_redis(None)
-        repo, _ = make_repo({"endpoint_participante_protocolos_wide": [resumo_row("1")]}, redis_client=redis)
+        repo, _ = make_repo(
+            {"endpoint_participante_protocolos_wide": [resumo_row("1")]},
+            redis_client=redis,
+        )
         await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=20),
@@ -1280,7 +1284,9 @@ class TestRepositoryCache:
     @pytest.mark.asyncio
     async def test_empty_result_uses_short_ttl(self, make_repo):
         redis = self._make_redis(None)
-        repo, _ = make_repo({"endpoint_participante_protocolos_wide": []}, redis_client=redis)
+        repo, _ = make_repo(
+            {"endpoint_participante_protocolos_wide": []}, redis_client=redis
+        )
         await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=20),
@@ -1305,7 +1311,9 @@ class TestRepositoryCache:
             },
         }
         redis = self._make_redis(payload)
-        repo, fake = make_repo({"endpoint_participante_protocolos_wide": []}, redis_client=redis)
+        repo, fake = make_repo(
+            {"endpoint_participante_protocolos_wide": []}, redis_client=redis
+        )
         data, meta = await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=20),
@@ -1319,7 +1327,10 @@ class TestRepositoryCache:
     @pytest.mark.asyncio
     async def test_bypass_cache_still_fetches_and_writes(self, make_repo):
         redis = self._make_redis(None)
-        repo, fake = make_repo({"endpoint_participante_protocolos_wide": [resumo_row("1")]}, redis_client=redis)
+        repo, fake = make_repo(
+            {"endpoint_participante_protocolos_wide": [resumo_row("1")]},
+            redis_client=redis,
+        )
         await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=20),
@@ -1333,7 +1344,10 @@ class TestRepositoryCache:
     @pytest.mark.asyncio
     async def test_download_mode_skips_cache(self, make_repo):
         redis = self._make_redis(None)
-        repo, _ = make_repo({"endpoint_participante_protocolos_wide": [resumo_row("1")]}, redis_client=redis)
+        repo, _ = make_repo(
+            {"endpoint_participante_protocolos_wide": [resumo_row("1")]},
+            redis_client=redis,
+        )
         await repo.list_participants(
             filters=FilterCriteria(),
             pagination=PaginationParams(page=1, page_size=-1),
@@ -1348,7 +1362,9 @@ class TestRepositoryCache:
         redis = MagicMock()
         redis.get = AsyncMock(return_value=None)
         redis.set = AsyncMock()
-        repo, _ = make_repo({"endpoint_participante_protocolos_wide": []}, redis_client=redis)
+        repo, _ = make_repo(
+            {"endpoint_participante_protocolos_wide": []}, redis_client=redis
+        )
 
         await repo.list_participants(
             filters=FilterCriteria(),
@@ -1444,9 +1460,7 @@ async def test_get_participant_by_id_maps_resumo_and_protocolos_and_attaches_mot
     make_repo,
 ):
     protocolos = [
-        detail_protocolo_row(
-            "00325420412", "sms_visitas_domiciliares_infantil", "SMS"
-        ),
+        detail_protocolo_row("00325420412", "sms_visitas_domiciliares_infantil", "SMS"),
         detail_protocolo_row(
             "00325420412",
             "smas_acesso_alimentacao",
@@ -1501,13 +1515,12 @@ async def test_get_participant_by_id_maps_resumo_and_protocolos_and_attaches_mot
     resumo_req = requests_by_path["/endpoint_participante_protocolos_wide"]
     assert resumo_req.url.params["id_membro_familia"] == "eq.00325420412"
     assert resumo_req.headers["authorization"] == f"Bearer {USER_TOKEN}"
-    protocolos_req = requests_by_path[
-        "/endpoint_participante_protocolos_detalhe"
-    ]
+    protocolos_req = requests_by_path["/endpoint_participante_protocolos_detalhe"]
     assert protocolos_req.url.params["id_membro_familia"] == "eq.00325420412"
     assert "protocolo_secretaria" not in protocolos_req.url.params
     motivos_req = requests_by_path["/protocolo_detalhes"]
     assert motivos_req.url.params["id_membro_familia"] == "eq.00325420412"
+
 
 async def test_get_participant_by_id_returns_none_when_missing(make_repo):
     repo, _ = make_repo({"endpoint_participante_protocolos_wide": []})
@@ -1519,9 +1532,7 @@ async def test_get_participant_by_id_partial_secretaria_filters_and_recalculates
     make_repo,
 ):
     protocolos = [
-        detail_protocolo_row(
-            "00325420412", "sms_visitas_domiciliares_infantil", "SMS"
-        ),
+        detail_protocolo_row("00325420412", "sms_visitas_domiciliares_infantil", "SMS"),
         detail_protocolo_row(
             "00325420412",
             "smas_acesso_alimentacao",
@@ -1586,7 +1597,9 @@ async def test_get_participant_by_id_partial_secretaria_drops_invisible_row(make
 
 
 async def test_get_participant_by_id_no_access_keeps_row_with_null_protocols(make_repo):
-    repo, fake = make_repo({"endpoint_participante_protocolos_wide": [resumo_detail_row()]})
+    repo, fake = make_repo(
+        {"endpoint_participante_protocolos_wide": [resumo_detail_row()]}
+    )
 
     result = await repo.get_participant_by_id(
         "00325420412", permissions=NO_ACCESS, user_token=USER_TOKEN
@@ -1600,7 +1613,9 @@ async def test_get_participant_by_id_no_access_keeps_row_with_null_protocols(mak
     assert result.situacao is None
     assert result.total_fracao is None
     # Protocols query is skipped entirely for no-access users.
-    assert [r.url.path for r in fake.requests] == ["/endpoint_participante_protocolos_wide"]
+    assert [r.url.path for r in fake.requests] == [
+        "/endpoint_participante_protocolos_wide"
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -2288,7 +2303,9 @@ class TestFilterOptions:
         assert request.url.params["bairro"] == "ilike.Centro"
         or_param = request.url.params["or"]
         assert len(or_param.strip("()").split(",")) == len(PROTOCOLO_STATUS_COLUMNS)
-        assert all(term.endswith(".eq.atencao") for term in or_param.strip("()").split(","))
+        assert all(
+            term.endswith(".eq.atencao") for term in or_param.strip("()").split(",")
+        )
         assert [o.id for o in descricoes] == ["smas_acesso_alimentacao"]
 
     @pytest.mark.asyncio
@@ -2693,9 +2710,7 @@ async def test_export_partial_access_restricts_rows_to_accessible_secretaria(
 
 @pytest.mark.asyncio
 async def test_export_no_access_with_protocol_filter_is_empty(make_repo):
-    repo, fake = make_repo(
-        {"endpoint_participante_protocolos_wide": [wide_row("1")]}
-    )
+    repo, fake = make_repo({"endpoint_participante_protocolos_wide": [wide_row("1")]})
 
     pages = await _export_pages(
         repo,
@@ -2709,9 +2724,7 @@ async def test_export_no_access_with_protocol_filter_is_empty(make_repo):
 
 @pytest.mark.asyncio
 async def test_export_forced_protocol_outside_access_raises_forbidden(make_repo):
-    repo, _ = make_repo(
-        {"endpoint_participante_protocolos_wide": [wide_row("1")]}
-    )
+    repo, _ = make_repo({"endpoint_participante_protocolos_wide": [wide_row("1")]})
 
     with pytest.raises(ForbiddenError):
         await _export_pages(
@@ -2723,9 +2736,7 @@ async def test_export_forced_protocol_outside_access_raises_forbidden(make_repo)
 
 @pytest.mark.asyncio
 async def test_export_unknown_protocol_raises_validation_error(make_repo):
-    repo, _ = make_repo(
-        {"endpoint_participante_protocolos_wide": [wide_row("1")]}
-    )
+    repo, _ = make_repo({"endpoint_participante_protocolos_wide": [wide_row("1")]})
 
     with pytest.raises(ValidationError):
         await _export_pages(

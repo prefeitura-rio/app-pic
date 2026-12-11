@@ -26,11 +26,26 @@ class BuscaAtivaUnidadeSMAS(BaseModel):
     regional: str | None = None
 
 
+class BuscaAtivaUnidadeSME(BaseModel):
+    """Unidade de educação da busca ativa SME.
+
+    ``nome`` é a escola/unidade e ``regional`` é a CRE (Coordenadoria
+    Regional de Educação). O STRUCT original não tem campos ``cre``/``escola``.
+    """
+
+    id: str | None = None
+    id_unico: str | None = None
+    nome: str | None = None
+    regional: str | None = None
+    source: str | None = None
+
+
 class BuscaAtivaUnidadeReferenciada(BaseModel):
-    """Unidade responsável pela busca ativa (sme não é exposto pela API)."""
+    """Unidade responsável pela busca ativa (sms/smas/sme)."""
 
     sms: BuscaAtivaUnidadeSMS | None = None
     smas: BuscaAtivaUnidadeSMAS | None = None
+    sme: BuscaAtivaUnidadeSME | None = None
 
 
 class BuscaAtivaEvento(BaseModel):
@@ -44,5 +59,14 @@ class BuscaAtivaEvento(BaseModel):
     smas_familia_localizada_indicador: bool | None = None
     smas_protocolo_violado: list[str] = Field(default_factory=list)
     smas_motivo_nao_localizada: list[str] = Field(default_factory=list)
+    sme_canal: str | None = None
+    sme_modalidade: str | None = None
+    sme_resultado: str | None = None
+    sme_contato_resultado: str | None = None
+    sme_quem_atendeu: str | None = None
+    sme_colaborou: bool | None = None
+    sme_em_fila_indicador: bool | None = None
+    sme_protocolo_id: str | None = None
+    sme_protocolo_status: str | None = None
     processed_at: datetime | None = None
     unidade_referenciada: BuscaAtivaUnidadeReferenciada | None = None

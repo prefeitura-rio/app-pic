@@ -167,7 +167,9 @@ def _calculate_busca_ativa_metrics(
 
     totals = busca_ativa.get("totais") or {}
 
-    evolucao: dict[str, dict[str, int]] = defaultdict(lambda: {"smas": 0, "sms": 0})
+    evolucao: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"smas": 0, "sms": 0, "sme": 0}
+    )
     for row in busca_ativa.get("mensal") or []:
         fonte = (row.get("fonte") or "").upper()
         mes = row.get("mes")
@@ -177,6 +179,8 @@ def _calculate_busca_ativa_metrics(
             evolucao[mes]["smas"] += int(row.get("buscas") or 0)
         elif fonte == "SMS":
             evolucao[mes]["sms"] += int(row.get("buscas") or 0)
+        elif fonte == "SME":
+            evolucao[mes]["sme"] += int(row.get("buscas") or 0)
 
     evolucao_mensal = [
         BuscaAtivaPontoMensal(
@@ -184,7 +188,8 @@ def _calculate_busca_ativa_metrics(
             mes_label=_format_mes_label(mes),
             smas=d["smas"],
             sms=d["sms"],
-            total=d["smas"] + d["sms"],
+            sme=d["sme"],
+            total=d["smas"] + d["sms"] + d["sme"],
         )
         for mes, d in sorted(evolucao.items())
     ]
@@ -205,23 +210,26 @@ def _calculate_busca_ativa_metrics(
         else 0
     )
 
-    desfecho_agg: dict[tuple[str, str], int] = defaultdict(int)
-    for row in busca_ativa.get("smas_desfecho") or []:
-        mes = row.get("mes")
-        desfecho = row.get("desfecho")
-        if not mes or not desfecho:
-            continue
-        desfecho_agg[(mes, str(desfecho))] += int(row.get("buscas") or 0)
+    def _desfecho_mensal(key: str) -> list[BuscaAtivaDesfechoMensal]:
+        agg: dict[tuple[str, str], int] = defaultdict(int)
+        for row in busca_ativa.get(key) or []:
+            mes = row.get("mes")
+            desfecho = row.get("desfecho")
+            if not mes or not desfecho:
+                continue
+            agg[(mes, str(desfecho))] += int(row.get("buscas") or 0)
+        return [
+            BuscaAtivaDesfechoMensal(
+                mes=mes,
+                mes_label=_format_mes_label(mes),
+                desfecho=desfecho,
+                total=total,
+            )
+            for (mes, desfecho), total in sorted(agg.items())
+        ]
 
-    smas_desfecho_mensal = [
-        BuscaAtivaDesfechoMensal(
-            mes=mes,
-            mes_label=_format_mes_label(mes),
-            desfecho=desfecho,
-            total=total,
-        )
-        for (mes, desfecho), total in sorted(desfecho_agg.items())
-    ]
+    smas_desfecho_mensal = _desfecho_mensal("smas_desfecho")
+    sme_desfecho_mensal = _desfecho_mensal("sme_desfecho")
 
     def _categorias(rows: list[dict[str, Any]]) -> list[BuscaAtivaCategoria]:
         agg: dict[str, int] = defaultdict(int)
@@ -242,8 +250,14 @@ def _calculate_busca_ativa_metrics(
         ),
         evolucao_mensal=evolucao_mensal,
         smas_desfecho_mensal=smas_desfecho_mensal,
+        sme_desfecho_mensal=sme_desfecho_mensal,
         smas_tipos=_categorias(busca_ativa.get("smas_tipo") or []),
         sms_publicos=_categorias(busca_ativa.get("sms_publico") or []),
+        sme_resultados=_categorias(busca_ativa.get("sme_resultado") or []),
+        sme_canais=_categorias(busca_ativa.get("sme_canal") or []),
+        sme_contato_resultados=_categorias(
+            busca_ativa.get("sme_contato_resultado") or []
+        ),
     )
 
 

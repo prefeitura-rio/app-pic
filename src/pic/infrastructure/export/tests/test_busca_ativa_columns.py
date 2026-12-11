@@ -37,8 +37,8 @@ def test_selected_fontes_from_filter_parses_and_normalizes():
     assert selected_fontes_from_filter("SMAS") == ["SMAS"]
     assert selected_fontes_from_filter("smas|sms") == ["SMAS", "SMS"]
     assert selected_fontes_from_filter("SMAS,SMS") == ["SMAS", "SMS"]
-    assert selected_fontes_from_filter("SME") == []
-    assert selected_fontes_from_filter("SMAS|SME") == ["SMAS"]
+    assert selected_fontes_from_filter("SME") == ["SME"]
+    assert selected_fontes_from_filter("SMAS|SME") == ["SMAS", "SME"]
     assert selected_fontes_from_filter("FOO") == []
     # "Sem busca ativa" is not a fonte recorte → no recorte (None).
     assert selected_fontes_from_filter("SEM_BUSCA") is None
@@ -190,9 +190,7 @@ async def test_stream_uses_busca_ativa_transform():
         ]
 
     columns = build_busca_ativa_header()
-    chunks = rows_to_csv_chunks(
-        pages(), columns, transform=transform_busca_ativa_row
-    )
+    chunks = rows_to_csv_chunks(pages(), columns, transform=transform_busca_ativa_row)
     data = b""
     async for chunk in chunks:
         data += chunk
