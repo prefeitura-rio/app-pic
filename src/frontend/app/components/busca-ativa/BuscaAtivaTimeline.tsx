@@ -167,8 +167,12 @@ function BuscaAtivaDetalhes({ evento }: { evento: BuscaAtivaEvento }) {
 						</Badge>
 					)}
 					{evento.sme_em_fila_indicador === true && (
-						<Badge variant="warning" className="text-xs">
-							Em fila
+						<Badge
+							variant="warning"
+							className="text-xs"
+							title="Aguardando vaga na fila de matrícula de creche ou pré-escola"
+						>
+							Fila de matrícula (creche/pré-escola)
 						</Badge>
 					)}
 					{evento.sme_contato_resultado && (
