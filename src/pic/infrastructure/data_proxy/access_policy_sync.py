@@ -204,9 +204,7 @@ class AccessPolicySync:
             return False
         return True
 
-    async def _delete(
-        self, subject: str, unit_type: str, unit_ids: list[str]
-    ) -> bool:
+    async def _delete(self, subject: str, unit_type: str, unit_ids: list[str]) -> bool:
         # `return=representation` on purpose: the data-proxy staging hangs
         # on DELETEs that answer with the default minimal/204 path (observed
         # ~20s client timeouts); with representation it responds in ~200ms

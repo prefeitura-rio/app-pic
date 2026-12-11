@@ -12,5 +12,4 @@ class IDashboardRepository(ABC):
         secretaria: str | None = None,
         user_id: str | None = None,
         bypass_cache: bool = False,
-    ) -> Dashboard:
-        ...
+    ) -> Dashboard: ...

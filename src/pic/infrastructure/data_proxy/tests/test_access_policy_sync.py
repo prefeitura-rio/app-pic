@@ -76,8 +76,7 @@ def make_sync(handler) -> AccessPolicySync:
 def delete_filter(req: httpx.Request) -> dict[str, str]:
     """Extract the (subject, unit_type, unit_id) filters of a DELETE."""
     return {
-        name: req.url.params.get(name)
-        for name in ("subject", "unit_type", "unit_id")
+        name: req.url.params.get(name) for name in ("subject", "unit_type", "unit_id")
     }
 
 
@@ -178,10 +177,7 @@ async def test_revoke_delete_chunks_by_url_budget(monkeypatch):
     monkeypatch.setattr(access_policy_sync, "_DELETE_URL_CHUNK_BYTES", 40)
     handler = fake_data_proxy()
     sync = make_sync(handler)
-    rows = [
-        revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}")
-        for i in range(1, 4)
-    ]
+    rows = [revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}") for i in range(1, 4)]
 
     pushed = await sync.push(rows)
 
@@ -296,10 +292,7 @@ async def test_revoke_chunk_failure_leaves_its_rows_unsynced(monkeypatch):
         return httpx.Response(next(statuses))
 
     sync = make_sync(handler)
-    rows = [
-        revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}")
-        for i in range(1, 4)
-    ]
+    rows = [revoke_row(id=i, unit_id=f"ESCOLA_{'X' * 20}_{i}") for i in range(1, 4)]
 
     pushed = await sync.push(rows)
 

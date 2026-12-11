@@ -28,7 +28,9 @@ class UserImportFileParser(IUserImportFileParser):
             else:
                 import pandas as pd
 
-                df = pl.from_pandas(pd.read_excel(io.BytesIO(content), engine="openpyxl"))
+                df = pl.from_pandas(
+                    pd.read_excel(io.BytesIO(content), engine="openpyxl")
+                )
         except Exception as exc:
             raise ValidationError(f"Nao foi possivel ler o arquivo: {exc}") from exc
 

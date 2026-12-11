@@ -145,9 +145,7 @@ async def test_execute_raises_repository_errors_eagerly():
             raise ForbiddenError("Sem acesso")
             yield []  # pragma: no cover
 
-    use_case = ExportBuscaAtivaUseCase(
-        FailingParticipantRepo(), FakeBuscaAtivaRepo([])
-    )
+    use_case = ExportBuscaAtivaUseCase(FailingParticipantRepo(), FakeBuscaAtivaRepo([]))
 
     with pytest.raises(ForbiddenError):
         await use_case.execute(filters=FilterCriteria(), sort=SortParams())

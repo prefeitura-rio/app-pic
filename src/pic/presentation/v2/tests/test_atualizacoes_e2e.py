@@ -50,7 +50,9 @@ class FakeAtualizacoesUseCase:
             raise self.error
         # Mesma validação XOR do use case real (a rota mapeia ValueError→422)
         if (camada is None) != (regiao is None):
-            raise ValueError("camada e regiao devem ser passadas juntas (ou ambas omitidas)")
+            raise ValueError(
+                "camada e regiao devem ser passadas juntas (ou ambas omitidas)"
+            )
         return AtualizacoesRegionaisResponse(
             can_view_atualizacoes=True,
             meta=AtualizacoesMeta(semana_referencia="2026-11-02", tem_comparativo=True),
@@ -124,9 +126,7 @@ class TestGetAtualizacoesRegionais:
 
     @pytest.mark.asyncio
     async def test_camada_sem_regiao_422(self, client):
-        resp = await client.get(
-            "/api/v2/dashboard/atualizacoes-regionais?camada=cas"
-        )
+        resp = await client.get("/api/v2/dashboard/atualizacoes-regionais?camada=cas")
         assert resp.status_code == 422
 
     @pytest.mark.asyncio

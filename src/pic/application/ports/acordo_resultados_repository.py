@@ -10,5 +10,4 @@ class IAcordoResultadosRepository(ABC):
         user_token: str | None = None,
         user_id: str | None = None,
         bypass_cache: bool = False,
-    ) -> AcordoResultados:
-        ...
+    ) -> AcordoResultados: ...

@@ -51,12 +51,10 @@ class IAdminRepository(ABC):
         page_size: int,
         search: str | None,
         filter_columns_config: dict[str, Any],
-    ) -> tuple[pl.DataFrame, Any, Any]:
-        ...
+    ) -> tuple[pl.DataFrame, Any, Any]: ...
 
     @abstractmethod
-    async def find_users_by_cpfs(self, cpfs: list[str]) -> pl.DataFrame:
-        ...
+    async def find_users_by_cpfs(self, cpfs: list[str]) -> pl.DataFrame: ...
 
     @abstractmethod
     async def update_user(
@@ -65,8 +63,7 @@ class IAdminRepository(ABC):
         fields: dict[str, Any],
         id_lists: dict[str, list[IdWithName] | None],
         updated_by: str,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
     async def insert_user(
@@ -75,12 +72,10 @@ class IAdminRepository(ABC):
         fields: dict[str, Any],
         id_lists: dict[str, list[IdWithName] | None],
         created_by: str,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
-    async def soft_delete_user(self, cpf: str, updated_by: str) -> None:
-        ...
+    async def soft_delete_user(self, cpf: str, updated_by: str) -> None: ...
 
     @abstractmethod
     async def batch_merge_permissions(
@@ -91,8 +86,7 @@ class IAdminRepository(ABC):
         id_lists: dict[str, list[IdWithName] | None],
         secretarias_acesso: list[str] | None,
         updated_by: str,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
     async def self_heal_policy_sync(self, cpf: str, force: bool = False) -> None:

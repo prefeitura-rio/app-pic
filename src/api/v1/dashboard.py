@@ -43,15 +43,30 @@ DASHBOARD_FILTER_OPTIONS_CONFIG = {
     "cas_list": {"column": "id_cas", "label_column": "nome_cas"},
     "cras": {"column": "id_cras", "label_column": "nome_cras"},
     "escolas": {"column": "id_escola", "label_column": "nome_escola"},
-    "clinicas": {"column": "id_clinica_familia", "label_column": "nome_clinica_familia"},
-    "equipes_familia": {"column": "id_equipe_familia", "label_column": "nome_equipe_familia"},
+    "clinicas": {
+        "column": "id_clinica_familia",
+        "label_column": "nome_clinica_familia",
+    },
+    "equipes_familia": {
+        "column": "id_equipe_familia",
+        "label_column": "nome_equipe_familia",
+    },
 }
 
 # Mapeamento de mês numérico para label
 MESES_LABELS = {
-    "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr",
-    "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago",
-    "09": "Set", "10": "Out", "11": "Nov", "12": "Dez",
+    "01": "Jan",
+    "02": "Fev",
+    "03": "Mar",
+    "04": "Abr",
+    "05": "Mai",
+    "06": "Jun",
+    "07": "Jul",
+    "08": "Ago",
+    "09": "Set",
+    "10": "Out",
+    "11": "Nov",
+    "12": "Dez",
 }
 
 
@@ -63,13 +78,26 @@ MESES_LABELS = {
 async def get_dashboard_metrics(
     permissions: CurrentUserPermissions,
     # Filtros específicos do dashboard
-    grupo: str | None = Query(None, description="Filtrar por grupo (crianca, gestante)"),
+    grupo: str | None = Query(
+        None, description="Filtrar por grupo (crianca, gestante)"
+    ),
     cohort: str | None = Query(None, description="Filtrar por safra"),
     status: str | None = Query(None, description="Filtrar por status (ativo, inativo)"),
-    secretaria: str | None = Query(None, description="Filtrar métricas por secretaria (SMAS, SME, SMS) - filtra gráficos, não dados"),
-    subprefeitura: str | None = Query(None, description="Filtrar por subprefeitura(s) - pode ser string separada por vírgula"),
-    regiao_administrativa: str | None = Query(None, description="Filtrar por região administrativa(s) - pode ser string separada por vírgula"),
-    bairro: str | None = Query(None, description="Filtrar por bairro(s) - pode ser string separada por vírgula"),
+    secretaria: str | None = Query(
+        None,
+        description="Filtrar métricas por secretaria (SMAS, SME, SMS) - filtra gráficos, não dados",
+    ),
+    subprefeitura: str | None = Query(
+        None,
+        description="Filtrar por subprefeitura(s) - pode ser string separada por vírgula",
+    ),
+    regiao_administrativa: str | None = Query(
+        None,
+        description="Filtrar por região administrativa(s) - pode ser string separada por vírgula",
+    ),
+    bairro: str | None = Query(
+        None, description="Filtrar por bairro(s) - pode ser string separada por vírgula"
+    ),
     cre: str | None = Query(None, description="Filtrar por CRE"),
     ap: str | None = Query(None, description="Filtrar por AP"),
     cas: str | None = Query(None, description="Filtrar por CAS"),
@@ -77,7 +105,9 @@ async def get_dashboard_metrics(
     escola: str | None = Query(None, description="Filtrar por escola"),
     unidade_saude: str | None = Query(None, description="Filtrar por unidade de saúde"),
     equipe_saude: str | None = Query(None, description="Filtrar por equipe de saúde"),
-    has_bolsa_familia: bool | None = Query(None, description="Filtrar por beneficiários do Bolsa Família"),
+    has_bolsa_familia: bool | None = Query(
+        None, description="Filtrar por beneficiários do Bolsa Família"
+    ),
     bypass_cache: bool = Query(False, description="Forçar refresh do cache"),
 ) -> Any:
     """
@@ -114,7 +144,9 @@ async def get_dashboard_metrics(
     if subprefeitura:
         filters_dict["subprefeitura"] = parse_multi_select(subprefeitura)
     if regiao_administrativa:
-        filters_dict["regiao_administrativa"] = parse_multi_select(regiao_administrativa)
+        filters_dict["regiao_administrativa"] = parse_multi_select(
+            regiao_administrativa
+        )
     if bairro:
         filters_dict["bairro"] = parse_multi_select(bairro)
     if cre:
@@ -141,9 +173,12 @@ async def get_dashboard_metrics(
     # Dashboard só para admin TODOS (dados pré-agregados não podem ser filtrados por secretaria)
     # Bloquear para secretarias específicas (SME, SMS, SMAS) e para NULL (sem acesso)
     if permissions and permissions.secretaria_acesso != "TODOS":
-        logger.warning(f"⚠️ Dashboard não disponível para secretaria_acesso: {permissions.secretaria_acesso}. Retornando vazio.")
+        logger.warning(
+            f"⚠️ Dashboard não disponível para secretaria_acesso: {permissions.secretaria_acesso}. Retornando vazio."
+        )
         empty_dashboard = _create_empty_dashboard()
         from src.api.v1.schemas import PaginationMeta
+
         return PaginatedResponse(
             meta=PaginationMeta(
                 page=1,
@@ -172,7 +207,9 @@ async def get_dashboard_metrics(
         )
 
         fetch_time = time.perf_counter() - start_time
-        logger.info(f"⏱️ [TIMING] Data fetch + filter: {fetch_time:.3f}s ({len(df_filtered)} rows)")
+        logger.info(
+            f"⏱️ [TIMING] Data fetch + filter: {fetch_time:.3f}s ({len(df_filtered)} rows)"
+        )
 
         # Se vazio após filtros, retornar métricas zeradas
         if df_filtered.is_empty():
@@ -188,7 +225,9 @@ async def get_dashboard_metrics(
         # Calcular métricas a partir dos dados pré-agregados
         # Passar filtro de secretaria para filtrar gráficos (não dados)
         metrics_start = time.perf_counter()
-        dashboard_metrics = _calculate_dashboard_metrics(df_filtered, filtro_secretaria=secretaria)
+        dashboard_metrics = _calculate_dashboard_metrics(
+            df_filtered, filtro_secretaria=secretaria
+        )
         metrics_time = time.perf_counter() - metrics_start
         logger.info(f"⏱️ [TIMING] Metrics calculation: {metrics_time:.3f}s")
 
@@ -224,7 +263,9 @@ def _format_mes_label(mes: str) -> str:
     return mes
 
 
-def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None = None) -> Dashboard:
+def _calculate_dashboard_metrics(
+    df: pl.DataFrame, filtro_secretaria: str | None = None
+) -> Dashboard:
     """
     Calcula métricas do dashboard a partir de dados pré-agregados do BigQuery.
 
@@ -248,21 +289,29 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     section_start = perf_time.perf_counter()
 
     # Preparar coluna de quantidade (com fallback para 1)
-    df_with_qtd = df.with_columns([
-        pl.col("indicador_participantes_qtd_total").cast(pl.Int64).fill_null(1).alias("qtd"),
-        pl.col("pic_status").fill_null("").str.to_lowercase().alias("status_lower"),
-        pl.col("pic_cohort").cast(pl.Utf8).str.slice(0, 7).alias("cohort_str"),
-    ])
+    df_with_qtd = df.with_columns(
+        [
+            pl.col("indicador_participantes_qtd_total")
+            .cast(pl.Int64)
+            .fill_null(1)
+            .alias("qtd"),
+            pl.col("pic_status").fill_null("").str.to_lowercase().alias("status_lower"),
+            pl.col("pic_cohort").cast(pl.Utf8).str.slice(0, 7).alias("cohort_str"),
+        ]
+    )
 
     # 4. Distribuição por Safra - group_by nativo
     safra_df = (
-        df_with_qtd
-        .filter(pl.col("cohort_str").is_not_null() & (pl.col("cohort_str") != ""))
+        df_with_qtd.filter(
+            pl.col("cohort_str").is_not_null() & (pl.col("cohort_str") != "")
+        )
         .group_by("cohort_str", "status_lower")
         .agg(pl.col("qtd").sum().alias("total"))
     )
 
-    safras_agregadas: dict[str, dict[str, int]] = defaultdict(lambda: {"ativos": 0, "inativos": 0})
+    safras_agregadas: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"ativos": 0, "inativos": 0}
+    )
     for row in safra_df.iter_rows(named=True):
         cohort = row["cohort_str"]
         status = row["status_lower"]
@@ -274,11 +323,14 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
 
     # 5. Motivos de Saída - group_by nativo
     motivos_df = (
-        df_with_qtd
-        .filter(pl.col("status_lower") == "inativo")
-        .with_columns([
-            pl.col("pic_status_inativo_motivo").fill_null("Não informado").alias("motivo")
-        ])
+        df_with_qtd.filter(pl.col("status_lower") == "inativo")
+        .with_columns(
+            [
+                pl.col("pic_status_inativo_motivo")
+                .fill_null("Não informado")
+                .alias("motivo")
+            ]
+        )
         .group_by("motivo")
         .agg(pl.col("qtd").sum().alias("total"))
     )
@@ -286,9 +338,13 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     motivos_saida: dict[str, int] = {}
     for row in motivos_df.iter_rows(named=True):
         motivo = row["motivo"] or "Não informado"
-        motivos_saida[motivo.strip() if motivo.strip() else "Não informado"] = row["total"] or 0
+        motivos_saida[motivo.strip() if motivo.strip() else "Não informado"] = (
+            row["total"] or 0
+        )
 
-    logger.info(f"⚡ Seções 4+5 (Safras+Motivos): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seções 4+5 (Safras+Motivos): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # SEÇÃO 1: INDICADORES PRINCIPAIS (Polars struct.field - instantâneo)
@@ -296,19 +352,36 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     section_start = perf_time.perf_counter()
 
     # Extrair numerador/denominador diretamente do Struct usando Polars nativo
-    participantes_regular_num = df.select(
-        pl.col("indicador_participantes_percentual_regular").struct.field("numerador").sum()
-    ).item() or 0
+    participantes_regular_num = (
+        df.select(
+            pl.col("indicador_participantes_percentual_regular")
+            .struct.field("numerador")
+            .sum()
+        ).item()
+        or 0
+    )
 
-    participantes_regular_den = df.select(
-        pl.col("indicador_participantes_percentual_regular").struct.field("denominador").sum()
-    ).item() or 0
+    participantes_regular_den = (
+        df.select(
+            pl.col("indicador_participantes_percentual_regular")
+            .struct.field("denominador")
+            .sum()
+        ).item()
+        or 0
+    )
 
-    participantes_irregular_num = df.select(
-        pl.col("indicador_participantes_percentual_irregular").struct.field("numerador").sum()
-    ).item() or 0
+    participantes_irregular_num = (
+        df.select(
+            pl.col("indicador_participantes_percentual_irregular")
+            .struct.field("numerador")
+            .sum()
+        ).item()
+        or 0
+    )
 
-    logger.info(f"⚡ Seção 1 (Indicadores): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seção 1 (Indicadores): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # SEÇÃO 2: PROTOCOLOS (explode + struct.field + group_by)
@@ -327,35 +400,54 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
 
         if len(df_protocolos) > 0:
             # Extrair campos do struct
-            df_protocolos = df_protocolos.with_columns([
-                pl.col("indicador_protocolos_percentual_regular").struct.field("protocolo_id").alias("protocolo_id"),
-                pl.col("indicador_protocolos_percentual_regular").struct.field("protocolo_descricao").alias("descricao"),
-                pl.col("indicador_protocolos_percentual_regular").struct.field("protocolo_secretaria").alias("secretaria"),
-                pl.col("indicador_protocolos_percentual_regular").struct.field("valor_mais_recente").alias("valor_recente"),
-            ])
+            df_protocolos = df_protocolos.with_columns(
+                [
+                    pl.col("indicador_protocolos_percentual_regular")
+                    .struct.field("protocolo_id")
+                    .alias("protocolo_id"),
+                    pl.col("indicador_protocolos_percentual_regular")
+                    .struct.field("protocolo_descricao")
+                    .alias("descricao"),
+                    pl.col("indicador_protocolos_percentual_regular")
+                    .struct.field("protocolo_secretaria")
+                    .alias("secretaria"),
+                    pl.col("indicador_protocolos_percentual_regular")
+                    .struct.field("valor_mais_recente")
+                    .alias("valor_recente"),
+                ]
+            )
 
             # valor_mais_recente é uma List de Structs, pegar o primeiro elemento
-            df_protocolos = df_protocolos.with_columns([
-                pl.col("valor_recente").list.first().alias("valor_recente_first"),
-            ])
+            df_protocolos = df_protocolos.with_columns(
+                [
+                    pl.col("valor_recente").list.first().alias("valor_recente_first"),
+                ]
+            )
 
             # Extrair numerador/denominador do primeiro elemento
-            df_protocolos = df_protocolos.with_columns([
-                pl.col("valor_recente_first").struct.field("indicador_numerador").alias("num"),
-                pl.col("valor_recente_first").struct.field("indicador_denominador").alias("den"),
-            ])
+            df_protocolos = df_protocolos.with_columns(
+                [
+                    pl.col("valor_recente_first")
+                    .struct.field("indicador_numerador")
+                    .alias("num"),
+                    pl.col("valor_recente_first")
+                    .struct.field("indicador_denominador")
+                    .alias("den"),
+                ]
+            )
 
             # Agregar por protocolo_id
             df_agg = (
-                df_protocolos
-                .filter(pl.col("protocolo_id").is_not_null())
+                df_protocolos.filter(pl.col("protocolo_id").is_not_null())
                 .group_by("protocolo_id")
-                .agg([
-                    pl.col("descricao").first().alias("descricao"),
-                    pl.col("secretaria").first().alias("secretaria"),
-                    pl.col("num").sum().alias("num"),
-                    pl.col("den").sum().alias("den"),
-                ])
+                .agg(
+                    [
+                        pl.col("descricao").first().alias("descricao"),
+                        pl.col("secretaria").first().alias("secretaria"),
+                        pl.col("num").sum().alias("num"),
+                        pl.col("den").sum().alias("den"),
+                    ]
+                )
             )
 
             for row in df_agg.iter_rows(named=True):
@@ -366,7 +458,9 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
                     "den": row["den"] or 0,
                 }
 
-    logger.info(f"⚡ Seção 2 (Protocolos): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seção 2 (Protocolos): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # SEÇÃO 3: SÉRIE TEMPORAL (struct.field para cada secretaria)
@@ -378,36 +472,61 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     )
 
     if "serie_participantes_percentual_regular" in df.columns:
-        for chave, nome_secretaria in [("geral", "TODOS"), ("smas", "SMAS"), ("sme", "SME"), ("sms", "SMS")]:
+        for chave, nome_secretaria in [
+            ("geral", "TODOS"),
+            ("smas", "SMAS"),
+            ("sme", "SME"),
+            ("sms", "SMS"),
+        ]:
             try:
                 df_serie = (
                     df.select(
-                        pl.col("serie_participantes_percentual_regular").struct.field(chave).alias("pontos")
+                        pl.col("serie_participantes_percentual_regular")
+                        .struct.field(chave)
+                        .alias("pontos")
                     )
                     .explode("pontos")
                     .filter(pl.col("pontos").is_not_null())
                 )
 
                 if len(df_serie) > 0:
-                    df_serie = df_serie.with_columns([
-                        pl.col("pontos").struct.field("data_referencia_mensal").cast(pl.Utf8).str.slice(0, 7).alias("mes"),
-                        pl.col("pontos").struct.field("indicador_numerador").alias("num"),
-                        pl.col("pontos").struct.field("indicador_denominador").alias("den"),
-                    ])
+                    df_serie = df_serie.with_columns(
+                        [
+                            pl.col("pontos")
+                            .struct.field("data_referencia_mensal")
+                            .cast(pl.Utf8)
+                            .str.slice(0, 7)
+                            .alias("mes"),
+                            pl.col("pontos")
+                            .struct.field("indicador_numerador")
+                            .alias("num"),
+                            pl.col("pontos")
+                            .struct.field("indicador_denominador")
+                            .alias("den"),
+                        ]
+                    )
 
-                    df_agg = df_serie.group_by("mes").agg([
-                        pl.col("num").sum().alias("num"),
-                        pl.col("den").sum().alias("den"),
-                    ])
+                    df_agg = df_serie.group_by("mes").agg(
+                        [
+                            pl.col("num").sum().alias("num"),
+                            pl.col("den").sum().alias("den"),
+                        ]
+                    )
 
                     for row in df_agg.iter_rows(named=True):
                         if row["mes"]:
-                            evolucao_mensal[row["mes"]][nome_secretaria]["num"] = row["num"] or 0
-                            evolucao_mensal[row["mes"]][nome_secretaria]["den"] = row["den"] or 0
+                            evolucao_mensal[row["mes"]][nome_secretaria]["num"] = (
+                                row["num"] or 0
+                            )
+                            evolucao_mensal[row["mes"]][nome_secretaria]["den"] = (
+                                row["den"] or 0
+                            )
             except Exception:
                 pass  # Secretaria pode não existir na estrutura
 
-    logger.info(f"⚡ Seção 3 (Série Temporal): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seção 3 (Série Temporal): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # SEÇÃO 6: TEMPO DE IRREGULARIDADE (explode + agregações)
@@ -424,15 +543,21 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
         )
 
         if len(df_tempo) > 0:
-            df_tempo = df_tempo.with_columns([
-                pl.col("indicador_tempo_irregular").struct.field("secretaria").str.to_lowercase().alias("secretaria"),
-                pl.col("indicador_tempo_irregular").struct.field("valor_array").alias("valores"),
-            ])
+            df_tempo = df_tempo.with_columns(
+                [
+                    pl.col("indicador_tempo_irregular")
+                    .struct.field("secretaria")
+                    .str.to_lowercase()
+                    .alias("secretaria"),
+                    pl.col("indicador_tempo_irregular")
+                    .struct.field("valor_array")
+                    .alias("valores"),
+                ]
+            )
 
             # Explodir os valores individuais
             df_valores = (
-                df_tempo
-                .filter(pl.col("secretaria").is_not_null())
+                df_tempo.filter(pl.col("secretaria").is_not_null())
                 .explode("valores")
                 .filter(pl.col("valores").is_not_null() & (pl.col("valores") > 0))
             )
@@ -444,7 +569,9 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
                     tempo_irregular_por_secretaria[secretaria].append(valor)
                     tempo_irregular_por_secretaria["geral"].append(valor)
 
-    logger.info(f"⚡ Seção 6 (Tempo Irregularidade): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seção 6 (Tempo Irregularidade): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # SEÇÃO 7: TAXA DE RESOLUÇÃO MENSAL (explode + group_by)
@@ -463,43 +590,65 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
         )
 
         if len(df_resolucao) > 0:
-            df_resolucao = df_resolucao.with_columns([
-                pl.col("serie_resolucao_alertas_percentual").struct.field("secretaria").str.to_lowercase().alias("secretaria"),
-                pl.col("serie_resolucao_alertas_percentual").struct.field("resultado_mensal").alias("resultado_mensal"),
-            ])
+            df_resolucao = df_resolucao.with_columns(
+                [
+                    pl.col("serie_resolucao_alertas_percentual")
+                    .struct.field("secretaria")
+                    .str.to_lowercase()
+                    .alias("secretaria"),
+                    pl.col("serie_resolucao_alertas_percentual")
+                    .struct.field("resultado_mensal")
+                    .alias("resultado_mensal"),
+                ]
+            )
 
             # Explodir resultado_mensal
             df_pontos = (
-                df_resolucao
-                .filter(pl.col("secretaria").is_not_null())
+                df_resolucao.filter(pl.col("secretaria").is_not_null())
                 .explode("resultado_mensal")
                 .filter(pl.col("resultado_mensal").is_not_null())
             )
 
             if len(df_pontos) > 0:
-                df_pontos = df_pontos.with_columns([
-                    pl.col("resultado_mensal").struct.field("data_referencia_mensal").cast(pl.Utf8).str.slice(0, 7).alias("mes"),
-                    pl.col("resultado_mensal").struct.field("indicador_numerador").alias("num"),
-                    pl.col("resultado_mensal").struct.field("indicador_denominador").alias("den"),
-                ])
+                df_pontos = df_pontos.with_columns(
+                    [
+                        pl.col("resultado_mensal")
+                        .struct.field("data_referencia_mensal")
+                        .cast(pl.Utf8)
+                        .str.slice(0, 7)
+                        .alias("mes"),
+                        pl.col("resultado_mensal")
+                        .struct.field("indicador_numerador")
+                        .alias("num"),
+                        pl.col("resultado_mensal")
+                        .struct.field("indicador_denominador")
+                        .alias("den"),
+                    ]
+                )
 
                 mapa_sec = {"smas": "SMAS", "sme": "SME", "sms": "SMS"}
 
                 # Agregar por mes + secretaria
-                df_agg = df_pontos.group_by(["mes", "secretaria"]).agg([
-                    pl.col("num").sum().alias("num"),
-                    pl.col("den").sum().alias("den"),
-                ])
+                df_agg = df_pontos.group_by(["mes", "secretaria"]).agg(
+                    [
+                        pl.col("num").sum().alias("num"),
+                        pl.col("den").sum().alias("den"),
+                    ]
+                )
 
                 for row in df_agg.iter_rows(named=True):
                     if row["mes"] and row["secretaria"]:
-                        nome_sec = mapa_sec.get(row["secretaria"], row["secretaria"].upper())
+                        nome_sec = mapa_sec.get(
+                            row["secretaria"], row["secretaria"].upper()
+                        )
                         resolucao_mensal[row["mes"]][nome_sec]["num"] += row["num"] or 0
                         resolucao_mensal[row["mes"]][nome_sec]["den"] += row["den"] or 0
                         resolucao_mensal[row["mes"]]["TODOS"]["num"] += row["num"] or 0
                         resolucao_mensal[row["mes"]]["TODOS"]["den"] += row["den"] or 0
 
-    logger.info(f"⚡ Seção 7 (Taxa Resolução): {perf_time.perf_counter() - section_start:.3f}s")
+    logger.info(
+        f"⚡ Seção 7 (Taxa Resolução): {perf_time.perf_counter() - section_start:.3f}s"
+    )
 
     # =========================================================================
     # CALCULAR MÉTRICAS FINAIS
@@ -510,8 +659,16 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     total_participantes = participantes_regular_den
     total_regulares = participantes_regular_num
     total_irregulares = participantes_irregular_num
-    perc_regular = (total_regulares / total_participantes * 100) if total_participantes > 0 else 0.0
-    perc_irregular = (total_irregulares / total_participantes * 100) if total_participantes > 0 else 0.0
+    perc_regular = (
+        (total_regulares / total_participantes * 100)
+        if total_participantes > 0
+        else 0.0
+    )
+    perc_irregular = (
+        (total_irregulares / total_participantes * 100)
+        if total_participantes > 0
+        else 0.0
+    )
 
     # 2. Protocolos Individuais
     protocolos_lista: list[ProtocoloIndicador] = []
@@ -539,11 +696,15 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
         def calc_perc(sec: str, dados_mes: dict = dados_mes) -> float:
             d = dados_mes.get(sec, {"num": 0, "den": 0})
             return round(d["num"] / d["den"] * 100, 1) if d["den"] > 0 else 0.0
+
         resultado_programa.append(
             ResultadoProgramaPoint(
-                mes=mes, mes_label=_format_mes_label(mes),
-                todos=calc_perc("TODOS"), saude=calc_perc("SMS"),
-                educacao=calc_perc("SME"), assistencia=calc_perc("SMAS"),
+                mes=mes,
+                mes_label=_format_mes_label(mes),
+                todos=calc_perc("TODOS"),
+                saude=calc_perc("SMS"),
+                educacao=calc_perc("SME"),
+                assistencia=calc_perc("SMAS"),
             )
         )
 
@@ -567,7 +728,12 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     ]
 
     # 6. Tempo Médio de Irregularidade
-    mapa_labels = {"geral": "Geral", "smas": "Assistência Social", "sme": "Educação", "sms": "Saúde"}
+    mapa_labels = {
+        "geral": "Geral",
+        "smas": "Assistência Social",
+        "sme": "Educação",
+        "sms": "Saúde",
+    }
     tempo_medio_lista: list[TempoMedioIrregularidade] = []
 
     # Determinar quais secretarias incluir baseado no filtro
@@ -593,15 +759,23 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
     # 7. Distribuição por Tempo de Irregularidade (histograma)
     todos_valores = tempo_irregular_por_secretaria.get("geral", [])
     total_valores = len(todos_valores)
-    faixas_config = [("0-30", "0-30 dias", 0, 30), ("31-60", "31-60 dias", 31, 60),
-                     ("61-90", "61-90 dias", 61, 90), ("90+", "90+ dias", 91, float("inf"))]
+    faixas_config = [
+        ("0-30", "0-30 dias", 0, 30),
+        ("31-60", "31-60 dias", 31, 60),
+        ("61-90", "61-90 dias", 61, 90),
+        ("90+", "90+ dias", 91, float("inf")),
+    ]
     distribuicao_tempo: list[DistribuicaoTempoIrregularidade] = []
     for faixa, faixa_label, min_d, max_d in faixas_config:
         count = sum(1 for v in todos_valores if min_d <= v <= max_d)
         distribuicao_tempo.append(
             DistribuicaoTempoIrregularidade(
-                faixa=faixa, faixa_label=faixa_label, count=count,
-                percentual=round(count / total_valores * 100, 1) if total_valores > 0 else 0.0,
+                faixa=faixa,
+                faixa_label=faixa_label,
+                count=count,
+                percentual=round(count / total_valores * 100, 1)
+                if total_valores > 0
+                else 0.0,
             )
         )
 
@@ -613,11 +787,15 @@ def _calculate_dashboard_metrics(df: pl.DataFrame, filtro_secretaria: str | None
         def calc_res(sec: str, dados_mes: dict = dados_mes) -> float:
             d = dados_mes.get(sec, {"num": 0, "den": 0})
             return round(d["num"] / d["den"] * 100, 1) if d["den"] > 0 else 0.0
+
         taxa_resolucao_lista.append(
             TaxaResolucaoMensalPoint(
-                mes=mes, mes_label=_format_mes_label(mes),
-                todos=calc_res("TODOS"), saude=calc_res("SMS"),
-                educacao=calc_res("SME"), assistencia=calc_res("SMAS"),
+                mes=mes,
+                mes_label=_format_mes_label(mes),
+                todos=calc_res("TODOS"),
+                saude=calc_res("SMS"),
+                educacao=calc_res("SME"),
+                assistencia=calc_res("SMAS"),
             )
         )
 

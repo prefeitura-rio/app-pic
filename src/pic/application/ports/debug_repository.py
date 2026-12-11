@@ -9,5 +9,4 @@ class IDebugRepository(ABC):
         self,
         search_term: str,
         bypass_cache: bool = False,
-    ) -> DebugParticipantResponse:
-        ...
+    ) -> DebugParticipantResponse: ...
