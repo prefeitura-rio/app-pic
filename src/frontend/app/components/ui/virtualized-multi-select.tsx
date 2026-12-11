@@ -22,6 +22,8 @@ interface VirtualizedMultiSelectProps {
   onSelect: (values: string[]) => void;
   placeholder?: string;
   defaultLabel?: string;
+  /** Rótulo da opção fixa "sem filtro" no topo do dropdown (default: defaultLabel). */
+  allOptionLabel?: string;
   disabled?: boolean;
   className?: string;
   style?: React.CSSProperties;
@@ -39,6 +41,7 @@ export function VirtualizedMultiSelect({
   onSelect,
   placeholder,
   defaultLabel = placeholder ?? "Todos",
+  allOptionLabel = defaultLabel,
   disabled = false,
   className,
   style,
@@ -223,7 +226,7 @@ export function VirtualizedMultiSelect({
                     value.length === 0 ? "opacity-100" : "opacity-0"
                   )}
                 />
-                {defaultLabel}
+                {allOptionLabel}
               </div>
             )}
 

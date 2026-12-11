@@ -1,6 +1,6 @@
 """Modelos de domínio do Painel de Atualizações (Busca Individual).
 
-Fonte de dados: ``endpoint_participante_visao_geral_semanal_protocolos`` no
+Fonte de dados: ``endpoint_vg_semanal_protocolos`` no
 data-proxy (PostgREST), com RLS aplicada pelo token do usuário ANTES das
 agregações — todo número sai do mesmo escopo.
 
@@ -79,7 +79,7 @@ class FocoRow(BaseModel):
 class Contexto(BaseModel):
     camada: str | None = None  # null quando o painel segue o escopo do usuário (RLS)
     regiao_id: str | None = None  # valor RAW da coluna da camada — ex.: "01ª CAS"
-    regiao_label: str  # rótulo do dado — ex.: "01ª CAS" (nome_cas); sem região: "Cidade do Rio de Janeiro" | "Seu escopo de acesso"
+    regiao_label: str  # rótulo do dado — ex.: "01ª CAS" (nome_cas); sem região: "Cidade do Rio de Janeiro" | escopo (nomes/contagem de CAS/CRAS/CRE/AP formatados) | "Seu escopo de acesso"
     semana_em_curso: str | None = None  # ISO week-start de W — rótulo do header
     semana_referencia: str | None = None  # ISO week-start de W−1 — valores exibidos
     semana_comparacao: str | None = (
@@ -119,7 +119,7 @@ class MetricaVariacao(BaseModel):
     variacao_pct: float | None = None  # sinal explícito no dado
     variacao_abs: int | None = None  # vs semana_comparacao (W−5)
     tone: Tone = "success"
-    serie: list[SeriePonto] = Field(default_factory=list)  # 4 pontos — últimas semanas válidas
+    serie: list[SeriePonto] = Field(default_factory=list)  # 5 pontos — últimas semanas válidas
 
 
 class FocoIrregularidade(BaseModel):
@@ -156,7 +156,7 @@ class AtualizacoesMeta(BaseModel):
     semana_em_curso: str | None = None
     semana_referencia: str | None = None
     semana_comparacao: str | None = None  # W−(N+1) — base dos deltas (default N=4)
-    semanas_comparacao: int = 4  # janela escolhida (1 | 2 | 4) — eco para o front
+    semanas_comparacao: int = 1  # janela escolhida (1 | 2 | 4) — eco para o front
     tem_comparativo: bool = False  # false ⇒ deltas None, protocolos vazio
     escopo_restrito: bool = False  # usuário não vê a região inteira (RLS)
     cards: list[MetaCard] = Field(default_factory=list)  # lineup FIXO (decisão E)

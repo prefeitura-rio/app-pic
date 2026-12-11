@@ -9,7 +9,7 @@ import type { AtualizacoesPainelData, JanelaComparacao } from "./types";
 
 interface PainelHeaderProps {
 	data: AtualizacoesPainelData;
-	badgeNovo: boolean;
+	badgeDadosAtualizados: boolean;
 	janelaComparacao: JanelaComparacao;
 	onJanelaChange: (valor: JanelaComparacao) => void;
 	janelaCarregando: boolean;
@@ -18,13 +18,13 @@ interface PainelHeaderProps {
 
 /**
  * Bloco 1 (cabeçalho, §3.1 da doc): eyebrow, título, pill da região (rótulo
- * da tabela — Q6), badge NOVO (localStorage, §2.4), semana de referência com
- * a comparação explícita (W−1 × W−(N+1)), seletor de janela e pill de
- * participantes. Título aberto: "Atualizações do Painel".
+ * da tabela — Q6), badge DADOS ATUALIZADOS (localStorage, §2.4), semana de
+ * referência com a comparação explícita (W−1 × W−(N+1)), seletor de janela e
+ * pill de participantes. Título aberto: "Atualizações do Painel".
  */
 export function PainelHeader({
 	data,
-	badgeNovo,
+	badgeDadosAtualizados,
 	janelaComparacao,
 	onJanelaChange,
 	janelaCarregando,
@@ -42,7 +42,7 @@ export function PainelHeader({
 				<div className="mt-1 flex flex-wrap items-center gap-2">
 					<h2 className="text-xl font-bold">Atualizações do Painel</h2>
 					<Badge variant="outline">{data.contexto.regiao_label}</Badge>
-					{badgeNovo && <Badge variant="warning">NOVO</Badge>}
+					{badgeDadosAtualizados && <Badge variant="warning">DADOS ATUALIZADOS</Badge>}
 				</div>
 				{referencia && (
 					<p className="mt-1 text-sm text-foreground animate-[pulse_3s_ease-in-out_2]">

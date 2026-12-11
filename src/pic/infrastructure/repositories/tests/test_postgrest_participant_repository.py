@@ -173,6 +173,7 @@ class FakeDataProxy:
         self.error_body: dict | None = None
         self.error_text: str | None = None
         self.transport_error: Exception | None = None
+        self.family_error: Exception | None = None
 
     @staticmethod
     def _matches_or_term(row: dict, term: str) -> bool:
@@ -256,6 +257,8 @@ class FakeDataProxy:
         self.requests.append(request)
         if self.transport_error is not None:
             raise self.transport_error
+        if self.family_error is not None and "id_membro_familia_mae" in request.url.params:
+            raise self.family_error
         if self.error_status is not None:
             if self.error_text is not None:
                 return httpx.Response(
@@ -1613,6 +1616,303 @@ async def test_get_participant_by_id_no_access_keeps_row_with_null_protocols(mak
     assert [r.url.path for r in fake.requests] == [
         "/endpoint_participante_protocolos_wide"
     ]
+
+
+# ---------------------------------------------------------------------------
+# Vínculo familiar (mãe/filhos resolvidos na wide table)
+# ---------------------------------------------------------------------------
+
+
+async def test_get_participant_by_id_child_resolves_mother_name(make_repo):
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("child-id", id_membro_familia_mae="mother-id"),
+                resumo_detail_row(
+                    "mother-id", nome="ADELINA SOUZA", grupo="Gestante"
+                ),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "child-id", permissions=SUPER_ADMIN, user_token=USER_TOKEN
+    )
+
+    assert participante is not None
+    assert participante.id_membro_familia_mae == "mother-id"
+    assert participante.nome_mae == "ADELINA SOUZA"
+    assert participante.criancas is None
+
+    family_req = next(
+        r
+        for r in fake.requests
+        if r.url.path == "/endpoint_participante_protocolos_wide"
+        and r.url.params.get("id_membro_familia") == "eq.mother-id"
+    )
+    assert family_req.url.params["limit"] == "1"
+    assert family_req.url.params["select"].startswith("id_membro_familia,nome,grupo")
+    assert family_req.headers["authorization"] == f"Bearer {USER_TOKEN}"
+
+
+async def test_get_participant_by_id_gestante_resolves_children(make_repo):
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("mother-id", nome="ADELINA SOUZA", grupo="Gestante"),
+                resumo_detail_row(
+                    "kid-1", nome="BRUNO SOUZA", id_membro_familia_mae="mother-id"
+                ),
+                resumo_detail_row(
+                    "kid-2", nome="ANA SOUZA", id_membro_familia_mae="mother-id"
+                ),
+                resumo_detail_row("other-kid", nome="OUTRA CRIANCA"),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "mother-id", permissions=SUPER_ADMIN, user_token=USER_TOKEN
+    )
+
+    assert participante is not None
+    assert participante.nome_mae is None
+    assert [(c.id_membro_familia, c.nome) for c in (participante.criancas or [])] == [
+        ("kid-1", "BRUNO SOUZA"),
+        ("kid-2", "ANA SOUZA"),
+    ]
+
+    family_req = next(
+        r
+        for r in fake.requests
+        if r.url.path == "/endpoint_participante_protocolos_wide"
+        and "id_membro_familia_mae" in r.url.params
+    )
+    assert family_req.url.params["id_membro_familia_mae"] == "eq.mother-id"
+    assert family_req.url.params["order"].startswith("nome.asc")
+
+
+async def test_get_participant_by_id_child_mother_is_exposed_regardless_of_group(
+    make_repo,
+):
+    # O vínculo confia na coluna id_membro_familia_mae: mesmo que o grupo da
+    # linha da mãe não seja gestante/puérpera (dado inconsistente), o nome é
+    # exposto — a guarda de visibilidade continua valendo (governança/RLS).
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("child-id", id_membro_familia_mae="mother-id"),
+                resumo_detail_row("mother-id", nome="ADELINA", grupo="Criança"),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "child-id", permissions=SUPER_ADMIN
+    )
+
+    assert participante is not None
+    assert participante.nome_mae == "ADELINA"
+    assert participante.criancas is None
+
+
+async def test_get_participant_by_id_null_group_child_resolves_mother_name(
+    make_repo,
+):
+    # Caso real (LAURA/00255134353): filho com grupo nulo também resolve a mãe.
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row(
+                    "child-id", grupo=None, id_membro_familia_mae="mother-id"
+                ),
+                resumo_detail_row(
+                    "mother-id", nome="ELLEN GOMES VIEIRA", grupo="Gestante"
+                ),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "child-id", permissions=SUPER_ADMIN, user_token=USER_TOKEN
+    )
+
+    assert participante is not None
+    assert participante.id_membro_familia_mae == "mother-id"
+    assert participante.nome_mae == "ELLEN GOMES VIEIRA"
+    assert participante.criancas is None
+
+    family_req = next(
+        r
+        for r in fake.requests
+        if r.url.path == "/endpoint_participante_protocolos_wide"
+        and r.url.params.get("id_membro_familia") == "eq.mother-id"
+    )
+    assert family_req.url.params["limit"] == "1"
+
+
+async def test_get_participant_by_id_child_mother_with_null_group_is_exposed(
+    make_repo,
+):
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("child-id", id_membro_familia_mae="mother-id"),
+                resumo_detail_row("mother-id", nome="ADELINA", grupo=None),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "child-id", permissions=SUPER_ADMIN
+    )
+
+    assert participante is not None
+    assert participante.nome_mae == "ADELINA"
+
+
+async def test_get_participant_by_id_gestante_includes_null_group_and_gestante_children(
+    make_repo,
+):
+    # Todos os filhos entram: grupo nulo (caso LAURA), filha já gestante e
+    # criança — quem tem o vínculo aparece, desde que visível e com nome.
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row(
+                    "mother-id", nome="ELLEN GOMES VIEIRA", grupo="Gestante"
+                ),
+                resumo_detail_row(
+                    "kid-null-group",
+                    nome="LAURA",
+                    grupo=None,
+                    id_membro_familia_mae="mother-id",
+                ),
+                resumo_detail_row(
+                    "kid-crianca",
+                    nome="MARIA ALICE",
+                    id_membro_familia_mae="mother-id",
+                ),
+                resumo_detail_row(
+                    "kid-gestante",
+                    nome="JULIA",
+                    grupo="Gestante",
+                    id_membro_familia_mae="mother-id",
+                ),
+                resumo_detail_row("other-kid", nome="OUTRA CRIANCA"),
+            ]
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "mother-id", permissions=SUPER_ADMIN, user_token=USER_TOKEN
+    )
+
+    assert participante is not None
+    assert [(c.id_membro_familia, c.nome) for c in (participante.criancas or [])] == [
+        ("kid-null-group", "LAURA"),
+        ("kid-crianca", "MARIA ALICE"),
+        ("kid-gestante", "JULIA"),
+    ]
+
+
+async def test_get_participant_by_id_child_mother_without_protocol_access_is_hidden(
+    make_repo,
+):
+    # Usuária só-SMS: a mãe não tem protocolo acessível (totais zerados), então
+    # o link não deve aparecer — o detalhe dela daria 404/linha invisível.
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("child-id", id_membro_familia_mae="mother-id"),
+                resumo_detail_row(
+                    "mother-id",
+                    nome="ADELINA",
+                    grupo="Gestante",
+                    assistencia_protocolos_total=0,
+                    educacao_protocolos_total=0,
+                    saude_protocolos_total=0,
+                ),
+            ],
+            "endpoint_participante_protocolos_detalhe": [
+                detail_protocolo_row(
+                    "child-id", "sms_visitas_domiciliares_infantil", "SMS"
+                ),
+            ],
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "child-id", permissions=PARTIAL_SMS
+    )
+
+    assert participante is not None
+    assert participante.nome_mae is None
+
+
+async def test_get_participant_by_id_gestante_child_without_protocol_access_is_hidden(
+    make_repo,
+):
+    # Só a criança visível (com protocolo SMS) entra na lista de filhos.
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("mother-id", nome="ADELINA", grupo="Puérpera"),
+                resumo_detail_row(
+                    "kid-visible",
+                    nome="BRUNO",
+                    id_membro_familia_mae="mother-id",
+                    assistencia_protocolos_total=0,
+                    educacao_protocolos_total=0,
+                    saude_protocolos_total=3,
+                ),
+                resumo_detail_row(
+                    "kid-hidden",
+                    nome="ANA",
+                    id_membro_familia_mae="mother-id",
+                    assistencia_protocolos_total=0,
+                    educacao_protocolos_total=0,
+                    saude_protocolos_total=0,
+                ),
+            ],
+            "endpoint_participante_protocolos_detalhe": [
+                detail_protocolo_row("mother-id", "sms_consulta_puerperal", "SMS"),
+            ],
+        }
+    )
+
+    participante = await repo.get_participant_by_id(
+        "mother-id", permissions=PARTIAL_SMS
+    )
+
+    assert participante is not None
+    assert [(c.id_membro_familia, c.nome) for c in (participante.criancas or [])] == [
+        ("kid-visible", "BRUNO")
+    ]
+
+
+async def test_get_participant_by_id_family_lookup_failure_is_graceful(make_repo):
+    repo, fake = make_repo(
+        {
+            "endpoint_participante_protocolos_wide": [
+                resumo_detail_row("mother-id", nome="ADELINA", grupo="Gestante"),
+                resumo_detail_row(
+                    "kid-1", nome="BRUNO", id_membro_familia_mae="mother-id"
+                ),
+            ]
+        }
+    )
+    fake.family_error = httpx.ConnectError("boom")
+
+    participante = await repo.get_participant_by_id(
+        "mother-id", permissions=SUPER_ADMIN, user_token=USER_TOKEN
+    )
+
+    # O detalhe sobrevive; o vínculo fica vazio (campo omitido na UI).
+    assert participante is not None
+    assert participante.nome == "ADELINA"
+    assert participante.nome_mae is None
+    assert participante.criancas is None
 
 
 # ---------------------------------------------------------------------------

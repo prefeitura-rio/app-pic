@@ -155,6 +155,12 @@ interface LazyFilterMultiSelectProps {
 	onSelect: (values: string[]) => void;
 	placeholder?: string;
 	defaultLabel?: string;
+	/** Rótulo da opção fixa "sem filtro" no topo do dropdown (default: defaultLabel). */
+	allOptionLabel?: string;
+	/** Busca as opções já na montagem (necessário para o emptyOptionsLabel aparecer sem abrir o dropdown). */
+	eager?: boolean;
+	/** Rótulo do trigger quando a busca terminou e não há opções (substitui o defaultLabel). */
+	emptyOptionsLabel?: string;
 	disabled?: boolean;
 	className?: string;
 	show?: boolean;
@@ -168,6 +174,9 @@ export function LazyFilterMultiSelect({
 	onSelect,
 	placeholder,
 	defaultLabel,
+	allOptionLabel,
+	eager = false,
+	emptyOptionsLabel,
 	disabled,
 	className,
 	show = true,
@@ -175,10 +184,10 @@ export function LazyFilterMultiSelect({
 }: LazyFilterMultiSelectProps) {
 	const [opened, setOpened] = useState(false);
 	const hasValue = value.length > 0;
-	const { data, isFetching, fetchIfNeeded } = useFilterFieldOptions(
+	const { data, isFetching, isFetched, fetchIfNeeded } = useFilterFieldOptions(
 		field,
 		filters,
-		opened || hasValue
+		opened || hasValue || eager
 	);
 
 	const handleOpen = () => {
@@ -190,13 +199,22 @@ export function LazyFilterMultiSelect({
 		transformLabel ? { ...item, label: transformLabel(item.label) } : item
 	);
 
+	// Sem opções após a busca: o trigger vira aviso (ex.: "Nenhuma campanha
+	// disponível") em vez do call to action, para não convidar a abrir uma
+	// lista vazia. O placeholderData do React Query mantém os dados antigos
+	// durante o refetch — por isso só aplicamos quando não está buscando.
+	const hasNoOptions = isFetched && !isFetching && options.length === 0;
+	const triggerLabel =
+		hasNoOptions && emptyOptionsLabel ? emptyOptionsLabel : defaultLabel;
+
 	return (
 		<VirtualizedMultiSelect
 			options={options}
 			value={value}
 			onSelect={onSelect}
 			placeholder={placeholder}
-			defaultLabel={defaultLabel}
+			defaultLabel={triggerLabel}
+			allOptionLabel={allOptionLabel}
 			disabled={disabled}
 			className={className}
 			show={show}

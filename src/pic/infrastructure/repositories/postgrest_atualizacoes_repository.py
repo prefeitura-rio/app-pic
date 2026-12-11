@@ -1,6 +1,6 @@
 """PostgREST implementation of IAtualizacoesRepository.
 
-Fonte: ``endpoint_participante_visao_geral_semanal_protocolos`` (agregada por
+Fonte: ``endpoint_vg_semanal_protocolos`` (agregada por
 protocolo/semana, particionada por ``data_referencia_semana_inicio``).
 
 Design notes (mesmo padrão do ``postgrest_monitoring_repository.py``):
@@ -31,7 +31,7 @@ from src.pic.domain.models.atualizacoes import (
 from src.pic.domain.models.territorio import CAMADA_COLUMN
 from src.utils.log import logger
 
-_TABLE = "endpoint_participante_visao_geral_semanal_protocolos"
+_TABLE = "endpoint_vg_semanal_protocolos"
 
 # Doc §6: cache Redis por usuário, TTL 15 min.
 _CACHE_TTL = 900

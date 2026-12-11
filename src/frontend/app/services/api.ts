@@ -981,7 +981,7 @@ export const apiService = {
 	 * GET /api/v2/dashboard/atualizacoes-regionais
 	 */
 	async getAtualizacoesRegionais(
-		semanasComparacao: 1 | 2 | 4 = 4,
+		semanasComparacao: 1 | 2 | 4 = 1,
 		signal?: AbortSignal,
 	): Promise<AtualizacoesRegionaisResponse> {
 		const url = `${BASE_URL}/api/v2/dashboard/atualizacoes-regionais?semanas_comparacao=${semanasComparacao}`;

@@ -9,8 +9,8 @@ Regras centrais (doc ``docs/atualizacoes-painel.md``):
 
 - **Janela selecionável** (§5.1): semanas **domingo–sábado** (o
   `data_referencia_semana_inicio` da tabela é domingo — B1); referência W−1,
-  comparação **W−(N+1)** com ``semanas_comparacao`` ∈ {1, 2, 4} (default 4
-  semanas); série = **min(N+1, 4) pontos** (as últimas semanas válidas
+  comparação **W−(N+1)** com ``semanas_comparacao`` ∈ {1, 2, 4} (default 1
+  semana); série = **min(N+1, 5) pontos** (as últimas semanas válidas
   terminando em W−1); a semana em curso nunca entra nos números. Janela
   estável de 12 semanas: sem dados em W−1, recua até a última fechada com
   dados.
@@ -45,6 +45,7 @@ Regras centrais (doc ``docs/atualizacoes-painel.md``):
   painel segue os acessos, não os filtros da busca.
 """
 
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -74,16 +75,16 @@ from src.utils.log import logger
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
 _JANELA_SEMANAS = 12
-_SERIE_PONTOS_TETO = 4  # máximo de pontos desenhados no sparkline
+_SERIE_PONTOS_TETO = 5  # máximo de pontos: N+1, para incluir a semana-base do delta
 _SEMANAS_COMPARACAO_PERMITIDAS = (1, 2, 4)  # opções do seletor
-_COMPARACAO_PADRAO = 4  # delta padrão = W−1 vs W−5
+_COMPARACAO_PADRAO = 1  # delta padrão = W-1 vs W-2
 _SEMANA_DIAS = 7
 _SANIDADE_DESVIO = 0.03  # base de ativos fora de ±3% da mediana → semana fora da série
 _PISO_BASE_PROTOCOLO = 100  # Q2: piso de participantes em W−1 para os extremos por Δpp
 
 
 def _pontos_serie(semanas_comparacao: int) -> int:
-    """Pontos do sparkline para a janela escolhida: ``min(N + 1, 4)``."""
+    """Pontos do sparkline para a janela escolhida: ``min(N + 1, 5)``."""
     return min(semanas_comparacao + 1, _SERIE_PONTOS_TETO)
 
 
@@ -130,6 +131,92 @@ def _tem_policy_unidade(permissions) -> bool:
     if permissions is None:
         return False
     return any(getattr(permissions, attr) for attr in UNIT_LIST_ATTRS)
+
+
+# Ordem de exibição dos equipamentos no rótulo do escopo (SMAS → SME → SMS).
+# Escola/clínica/equipe ficam de fora: a policy guarda só o código da unidade
+# (ex.: "1124", "6581994"), que não diz nada ao usuário — esses tipos não
+# entram nem nos nomes nem na contagem.
+_UNIDADES_LABEL: tuple[tuple[str, str], ...] = (
+    ("id_cas_list", "CAS"),
+    ("id_cras_list", "CRAS"),
+    ("id_cre_list", "CRE"),
+    ("id_ap_list", "AP"),
+)
+
+_CODIGO_DOIS_DIGITOS = re.compile(r"^(\d{1,2})$")
+_CODIGO_AP_PONTUADO = re.compile(r"^(\d)\.(\d)$")
+_CODIGO_SEM_VINCULO = "SEM VÍNCULO"
+
+
+def _formatar_unidade(tipo: str, valor: str | None) -> str | None:
+    """Rótulo legível de uma unidade a partir do que a policy guarda.
+
+    A ``policy`` só tem o ``unit_id`` (o hot path do login não resolve nome):
+    AP vem como ``"33"``, CRE como ``"03"``, CAS às vezes como ``"05"``. Sem
+    normalizar, o badge mostraria "33"/"03"/"05". Nome próprio que já chegue
+    pronto passa intacto; código de unidade inexistente é descartado.
+    """
+    raw = (valor or "").strip()
+    if not raw or raw.upper() == _CODIGO_SEM_VINCULO or not raw.strip("0"):
+        return None  # "0" / "00" / "SEM VÍNCULO" não são equipamento
+
+    if tipo == "AP":
+        if raw.upper().startswith("CAP "):
+            return raw
+        if match := _CODIGO_AP_PONTUADO.match(raw):
+            if match.group(1) + match.group(2) == "00":
+                return None
+            return f"CAP {match.group(1)}.{match.group(2)}"
+        if match := _CODIGO_DOIS_DIGITOS.match(raw):
+            if len(match.group(1)) == 2:
+                return f"CAP {match.group(1)[0]}.{match.group(1)[1]}"
+        return raw
+
+    if tipo in {"CRE", "CAS"}:
+        if match := _CODIGO_DOIS_DIGITOS.match(raw):
+            return f"{int(match.group(1)):02d}ª {tipo}"
+        return raw
+
+    return raw
+
+
+def _label_escopo(permissions) -> str:
+    """Rótulo do escopo de acesso (usuário restrito, sem camada/região).
+
+    - sem equipamentos → "Seu escopo de acesso";
+    - até 3 equipamentos → nomes ("05ª CAS · 03ª CRE");
+    - mais de 3 → contagem por tipo ("11 CAS · 12 CRE · 11 AP").
+
+    Só entram CAS/CRAS/CRE/AP (ver ``_UNIDADES_LABEL``); os códigos das
+    unidades são formatados por ``_formatar_unidade`` e a deduplicação é
+    feita DEPOIS da formatação (``05`` e ``05ª CAS`` são o mesmo CAS).
+    """
+    if permissions is None:
+        return "Seu escopo de acesso"
+
+    nomes: list[str] = []
+    contagem: list[str] = []
+    for attr, tipo in _UNIDADES_LABEL:
+        items = getattr(permissions, attr) or []
+        vistos: set[str] = set()
+        da_tipo: list[str] = []
+        for item in items:
+            rotulo = _formatar_unidade(tipo, item.nome or item.id)
+            if not rotulo or rotulo in vistos:
+                continue
+            vistos.add(rotulo)
+            da_tipo.append(rotulo)
+        if not da_tipo:
+            continue
+        contagem.append(f"{len(da_tipo)} {tipo}")
+        nomes.extend(da_tipo)
+
+    if not nomes:
+        return "Seu escopo de acesso"
+    if len(nomes) <= 3:
+        return " · ".join(nomes)
+    return " · ".join(contagem)
 
 
 def _can_view_atualizacoes(permissions) -> bool:
@@ -714,7 +801,7 @@ class GetAtualizacoesRegionaisUseCase:
             self._resolver_label(rows_q1, raw)
             if raw
             else (
-                "Seu escopo de acesso"
+                _label_escopo(permissions)
                 if meta.escopo_restrito
                 else "Cidade do Rio de Janeiro"
             )
