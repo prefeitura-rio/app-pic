@@ -74,22 +74,41 @@ export interface BuscaAtivaUnidadeSMAS {
 	regional?: string | null;
 }
 
-/** Unidade responsável pela busca ativa (sme não é exposto) */
+/** Unidade de educação da busca ativa SME (nome = escola, regional = CRE) */
+export interface BuscaAtivaUnidadeSME {
+	id?: string | null;
+	id_unico?: string | null;
+	nome?: string | null;
+	regional?: string | null;
+	source?: string | null;
+}
+
+/** Unidade responsável pela busca ativa (sms/smas/sme) */
 export interface BuscaAtivaUnidadeReferenciada {
 	sms?: BuscaAtivaUnidadeSMS | null;
 	smas?: BuscaAtivaUnidadeSMAS | null;
+	sme?: BuscaAtivaUnidadeSME | null;
 }
 
 /** Um evento de busca ativa do participante (endpoint_busca_ativa) */
 export interface BuscaAtivaEvento {
 	id_busca_ativa?: string | null;
-	fonte?: string | null; // SMS | SMAS
+	fonte?: string | null; // SMS | SMAS | SME
 	data?: string | null; // ISO date (YYYY-MM-DD)
 	sms_tipo_publico?: string | null; // apenas SMS (não exibido)
 	smas_tipo?: string[] | null; // apenas SMAS (ex.: ["Por telefone"])
 	smas_familia_localizada_indicador?: boolean | null; // apenas SMAS
 	smas_protocolo_violado?: string[] | null; // apenas SMAS
 	smas_motivo_nao_localizada?: string[] | null; // apenas SMAS
+	sme_canal?: string | null; // apenas SME (ex.: "ligacao")
+	sme_modalidade?: string | null; // apenas SME (ex.: "REMOTO")
+	sme_resultado?: string | null; // apenas SME (ex.: "nao_localizado")
+	sme_contato_resultado?: string | null; // apenas SME (ex.: "atendeu")
+	sme_quem_atendeu?: string | null; // apenas SME (ex.: "mae")
+	sme_colaborou?: boolean | null; // apenas SME
+	sme_em_fila_indicador?: boolean | null; // apenas SME
+	sme_protocolo_id?: string | null; // apenas SME
+	sme_protocolo_status?: string | null; // apenas SME (ex.: "irregular")
 	processed_at?: string | null; // ISO datetime
 	unidade_referenciada?: BuscaAtivaUnidadeReferenciada | null;
 }
@@ -148,12 +167,13 @@ export interface BuscaAtivaTotais {
 	participantes: number;
 }
 
-/** Série mensal de busca ativa por fonte (SMS/SMAS) */
+/** Série mensal de busca ativa por fonte (SMS/SMAS/SME) */
 export interface BuscaAtivaPontoMensal {
 	mes: string;
 	mes_label: string;
 	smas: number;
 	sms: number;
+	sme: number;
 	total: number;
 }
 
@@ -176,8 +196,12 @@ export interface BuscaAtivaDashboard {
 	totais: BuscaAtivaTotais;
 	evolucao_mensal: BuscaAtivaPontoMensal[];
 	smas_desfecho_mensal: BuscaAtivaDesfechoMensal[];
+	sme_desfecho_mensal: BuscaAtivaDesfechoMensal[];
 	smas_tipos: BuscaAtivaCategoria[];
 	sms_publicos: BuscaAtivaCategoria[];
+	sme_resultados: BuscaAtivaCategoria[];
+	sme_canais: BuscaAtivaCategoria[];
+	sme_contato_resultados: BuscaAtivaCategoria[];
 }
 
 export interface EnderecoSMS {
