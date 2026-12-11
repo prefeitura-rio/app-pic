@@ -1054,6 +1054,8 @@ const OverviewTabComponent = ({
 			<BuscaAtivaVisaoGeralSection
 				data={data.busca_ativa}
 				showSMAS={showSMAS}
+				showSME={showSME}
+				showSMS={showSMS}
 				loading={loading}
 			/>
 
