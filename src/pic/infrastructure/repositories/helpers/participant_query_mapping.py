@@ -86,11 +86,12 @@ PROTOCOLO_SECRETARIA = {
 
 # Busca ativa filter: secretaria code -> boolean indicator column on
 # `endpoint_participante_protocolos_wide` (true when the participant had busca
-# ativa in the last 30 days). SME has no column yet, so it is intentionally
-# absent from this map (an SME-only filter matches nothing).
+# ativa in the last 30 days). Insertion order is the canonical order used for
+# the `or=`/`not.is.true` terms and for `SEM_BUSCA`.
 BUSCA_ATIVA_INDICATOR_COLUMNS: dict[str, str] = {
     "SMAS": "busca_ativa_smas_30d_indicador",
     "SMS": "busca_ativa_sms_30d_indicador",
+    "SME": "busca_ativa_sme_30d_indicador",
 }
 
 # Special `busca_ativa` filter value meaning "no busca ativa in the last 30d".

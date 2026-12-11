@@ -206,7 +206,9 @@ def resumo_detail_row(**overrides):
 class TestComputeDetailView:
     def test_full_access_recomputes_from_items(self):
         resumo = resumo_detail_row()
-        result = governance.compute_detail_view(resumo, detail_items(), [], full_access=True)
+        result = governance.compute_detail_view(
+            resumo, detail_items(), [], full_access=True
+        )
 
         assert result is not None
         assert [p["id"] for p in result["protocolo_listagem"]] == [
@@ -464,16 +466,25 @@ class TestComputeBuscaAtivaIndicator:
             is True
         )
 
-    def test_sme_only_returns_none(self):
+    def test_sme_only_uses_sme_column(self):
         row = {
             "busca_ativa_sms_30d_indicador": True,
             "busca_ativa_smas_30d_indicador": True,
+            "busca_ativa_sme_30d_indicador": False,
         }
+        # SME-only ignores SMS/SMAS columns.
         assert (
             governance.compute_busca_ativa_indicator(
                 row, full_access=False, secretarias_acesso=["SME"]
             )
-            is None
+            is False
+        )
+        row["busca_ativa_sme_30d_indicador"] = True
+        assert (
+            governance.compute_busca_ativa_indicator(
+                row, full_access=False, secretarias_acesso=["SME"]
+            )
+            is True
         )
 
     def test_no_access_returns_none(self):

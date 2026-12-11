@@ -164,6 +164,8 @@ class FakeDataProxy:
             rows = BUSCA_ATIVA_TIPO
         elif "sms_tipo_publico" in select:
             rows = BUSCA_ATIVA_PUBLICO
+        elif "sme_resultado" in select and "data_referencia_mensal" in select:
+            rows = BUSCA_ATIVA_SME_DESFECHO
         elif "data_referencia_mensal" in select:
             rows = BUSCA_ATIVA_MENSAL
         else:
@@ -352,6 +354,18 @@ BUSCA_ATIVA_DESFECHO = [
         "data_referencia_mensal": "2025-01-01",
         "smas_desfecho": "nao_localizada",
         "buscas": 2,
+    },
+]
+BUSCA_ATIVA_SME_DESFECHO = [
+    {
+        "data_referencia_mensal": "2025-01-01",
+        "sme_resultado": "nao_localizado",
+        "buscas": 3,
+    },
+    {
+        "data_referencia_mensal": "2025-01-01",
+        "sme_resultado": "localizado_rede_municipal",
+        "buscas": 4,
     },
 ]
 BUSCA_ATIVA_TIPO = [
@@ -1465,10 +1479,10 @@ class TestRepositoryFetches:
 
     @pytest.mark.asyncio
     async def test_nineteen_requests_sent(self):
-        """3 consolidado + 5 other tables + 6 disparos + 5 busca ativa = 19."""
+        """3 consolidado + 5 other tables + 6 disparos + 5 busca ativa base + 3 SME = 22."""
         repo, fake = _make_repo(ALL_TABLES)
         await repo.get_dashboard_metrics(filters={})
-        assert len(fake.requests) == 19
+        assert len(fake.requests) == 23
 
     @pytest.mark.asyncio
     async def test_empty_tables_returns_zero_dashboard(self):
@@ -1608,7 +1622,7 @@ class TestRepositoryDisparos:
             "RESPONDIDO": 18,
             "FALHOU": 2,
         }
-        assert len(fake.requests) == 19
+        assert len(fake.requests) == 23
 
     @pytest.mark.asyncio
     async def test_disparos_query_shapes(self):
@@ -1710,6 +1724,12 @@ class TestRepositoryBuscaAtiva:
             ("nao_localizada", 2),
         }
 
+        # Resultado SME por mês/desfecho
+        assert {(d.desfecho, d.total) for d in ba.sme_desfecho_mensal} == {
+            ("nao_localizado", 3),
+            ("localizado_rede_municipal", 4),
+        }
+
         # Tipos SMAS
         assert {t.categoria: t.total for t in ba.smas_tipos} == {
             "telefone": 15,
@@ -1732,7 +1752,7 @@ class TestRepositoryBuscaAtiva:
 
         cutoff = _busca_ativa_cutoff()
         reqs = [r for r in fake.requests if r.url.path.endswith(_TABLE_BUSCA_ATIVA)]
-        assert len(reqs) == 5
+        assert len(reqs) == 9
         for request in reqs:
             assert request.url.params.get("data_referencia_mensal") == f"gte.{cutoff}"
 
@@ -1785,8 +1805,8 @@ class TestRepositoryCache:
         repo, fake = _make_repo(ALL_TABLES, redis_client=redis)
         await repo.get_dashboard_metrics(filters={}, bypass_cache=True)
         # bypass_cache=True must skip cache read and go to PostgREST
-        # 3 consolidado + 5 other tables + 6 disparos + 5 busca ativa = 19
-        assert len(fake.requests) == 19
+        # 3 consolidado + 5 other tables + 6 disparos + 5 busca ativa base + 3 SME = 22
+        assert len(fake.requests) == 23
 
     @pytest.mark.asyncio
     async def test_bypass_cache_still_writes_cache(self):

@@ -31,6 +31,7 @@ from src.pic.domain.models.busca_ativa import (
     BuscaAtivaEvento,
     BuscaAtivaUnidadeReferenciada,
     BuscaAtivaUnidadeSMAS,
+    BuscaAtivaUnidadeSME,
     BuscaAtivaUnidadeSMS,
 )
 from src.pic.infrastructure.postgrest_client.client import PostgrestClient
@@ -43,12 +44,21 @@ from src.utils.log import logger
 
 TABLE_BUSCA_ATIVA = "endpoint_busca_ativa"
 
-# Secretarias que originam eventos de busca ativa (SME não gera eventos).
-BUSCA_ATIVA_SECRETARIAS = frozenset({"SMS", "SMAS"})
+# Secretarias que originam eventos de busca ativa (todas geram eventos).
+BUSCA_ATIVA_SECRETARIAS = frozenset({"SMS", "SMAS", "SME"})
+
+# Canonical order for `fonte=in.(...)` filters (keeps URLs deterministic).
+BUSCA_ATIVA_FONTE_ORDER = ("SMAS", "SMS", "SME")
+
+
+def _ordered_fontes(fontes: set[str]) -> list[str]:
+    """Order a fonte set canonically for `fonte=in.(...)` filters."""
+    return [fonte for fonte in BUSCA_ATIVA_FONTE_ORDER if fonte in fontes]
+
 
 # Columns of the busca ativa event (dicionário de dados: schema.json). The
 # participant identifiers are not selected. `unidade_referenciada` is a STRUCT
-# returned as JSON by PostgREST and mapped to submodels (sme is discarded).
+# returned as JSON by PostgREST and mapped to submodels (sme/sms/smas).
 _BUSCA_ATIVA_COLUMNS = [
     "id_busca_ativa",
     "fonte",
@@ -58,6 +68,15 @@ _BUSCA_ATIVA_COLUMNS = [
     "smas_familia_localizada_indicador",
     "smas_protocolo_violado",
     "smas_motivo_nao_localizada",
+    "sme_canal",
+    "sme_modalidade",
+    "sme_resultado",
+    "sme_contato_resultado",
+    "sme_quem_atendeu",
+    "sme_colaborou",
+    "sme_em_fila_indicador",
+    "sme_protocolo_id",
+    "sme_protocolo_status",
     "processed_at",
     "unidade_referenciada",
 ]
@@ -73,16 +92,18 @@ _BUSCA_ATIVA_MEMBERS_SELECT = "id_membro_familia," + _BUSCA_ATIVA_SELECT
 _BUSCA_ATIVA_IN_CHUNK = 250
 
 
-def _fontes_autorizadas(secretarias_acesso: list[str], full_access: bool) -> list[str] | None:
+def _fontes_autorizadas(
+    secretarias_acesso: list[str], full_access: bool
+) -> list[str] | None:
     """Fonte filter for the secretaria recorte.
 
     Returns `None` when the user should see every fonte (full access), `[]`
-    when the user has no SMS/SMAS access at all, and the ordered list of
+    when the user has no SMS/SMAS/SME access at all, and the ordered list of
     allowed fontes otherwise.
     """
     if full_access:
         return None
-    return sorted(set(secretarias_acesso) & BUSCA_ATIVA_SECRETARIAS)
+    return _ordered_fontes(set(secretarias_acesso) & BUSCA_ATIVA_SECRETARIAS)
 
 
 def _as_list(value: Any) -> list[str]:
@@ -96,6 +117,7 @@ def _map_unidade(raw: Any) -> BuscaAtivaUnidadeReferenciada | None:
 
     sms_raw = raw.get("sms")
     smas_raw = raw.get("smas")
+    sme_raw = raw.get("sme")
 
     sms = None
     if isinstance(sms_raw, dict):
@@ -112,10 +134,27 @@ def _map_unidade(raw: Any) -> BuscaAtivaUnidadeReferenciada | None:
             regional=smas_raw.get("regional"),
         )
 
-    if sms is None and smas is None:
+    sme = None
+    if isinstance(sme_raw, dict):
+        # Sentinel "sem unidade" (id 0 / "SEM VÍNCULO") is treated as null so
+        # it never renders as a real school on the timeline.
+        is_sentinel = (
+            str(sme_raw.get("id")) == "0"
+            or str(sme_raw.get("nome") or "").strip().upper() == "SEM VÍNCULO"
+        )
+        if not is_sentinel:
+            sme = BuscaAtivaUnidadeSME(
+                id=sme_raw.get("id"),
+                id_unico=sme_raw.get("id_unico"),
+                nome=sme_raw.get("nome"),
+                regional=sme_raw.get("regional"),
+                source=sme_raw.get("source"),
+            )
+
+    if sms is None and smas is None and sme is None:
         return None
 
-    return BuscaAtivaUnidadeReferenciada(sms=sms, smas=smas)
+    return BuscaAtivaUnidadeReferenciada(sms=sms, smas=smas, sme=sme)
 
 
 def _row_to_busca_ativa(row: dict[str, Any]) -> BuscaAtivaEvento:
@@ -129,6 +168,15 @@ def _row_to_busca_ativa(row: dict[str, Any]) -> BuscaAtivaEvento:
         smas_familia_localizada_indicador=row.get("smas_familia_localizada_indicador"),
         smas_protocolo_violado=_as_list(row.get("smas_protocolo_violado")),
         smas_motivo_nao_localizada=_as_list(row.get("smas_motivo_nao_localizada")),
+        sme_canal=row.get("sme_canal"),
+        sme_modalidade=row.get("sme_modalidade"),
+        sme_resultado=row.get("sme_resultado"),
+        sme_contato_resultado=row.get("sme_contato_resultado"),
+        sme_quem_atendeu=row.get("sme_quem_atendeu"),
+        sme_colaborou=row.get("sme_colaborou"),
+        sme_em_fila_indicador=row.get("sme_em_fila_indicador"),
+        sme_protocolo_id=row.get("sme_protocolo_id"),
+        sme_protocolo_status=row.get("sme_protocolo_status"),
         processed_at=row.get("processed_at"),
         unidade_referenciada=_map_unidade(row.get("unidade_referenciada")),
     )
@@ -182,9 +230,7 @@ class PostgrestBuscaAtivaRepository(BuscaAtivaRepository):
             async with self._client.with_user_token(user_token):
                 rows, _ = await fetch_pages(
                     self._client,
-                    lambda count=None: self._build_query(
-                        id_membro_familia, fontes
-                    ),
+                    lambda count=None: self._build_query(id_membro_familia, fontes),
                     limit=limit,
                     with_count=False,
                     start_offset=offset,
@@ -216,9 +262,9 @@ class PostgrestBuscaAtivaRepository(BuscaAtivaRepository):
         if fontes is None:
             efetivas = autorizadas
         elif autorizadas is None:
-            efetivas = sorted(set(fontes) & BUSCA_ATIVA_SECRETARIAS)
+            efetivas = _ordered_fontes(set(fontes) & BUSCA_ATIVA_SECRETARIAS)
         else:
-            efetivas = sorted(set(autorizadas) & set(fontes))
+            efetivas = _ordered_fontes(set(autorizadas) & set(fontes))
         if efetivas is not None and not efetivas:
             return []
         if not ids:
@@ -245,8 +291,7 @@ class PostgrestBuscaAtivaRepository(BuscaAtivaRepository):
                 )
             except PostgrestError as error:
                 logger.warning(
-                    f"[busca_ativa] bulk fetch failed for {len(ids)} member(s): "
-                    f"{error}"
+                    f"[busca_ativa] bulk fetch failed for {len(ids)} member(s): {error}"
                 )
                 raise
 

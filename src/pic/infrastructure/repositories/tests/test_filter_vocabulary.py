@@ -45,9 +45,7 @@ def test_wide_counts_options_use_backend_labels_and_drop_zeros():
         "smas_acesso_alimentacao": 0,
         "sms_consulta_puerperal": None,
     }
-    options = build_options(
-        FILTER_OPTION_CONFIGS["protocolo_descricoes"], [row]
-    )
+    options = build_options(FILTER_OPTION_CONFIGS["protocolo_descricoes"], [row])
     ids = {o.id for o in options}
     assert ids == {"sms_vacinacao_pentavalente", "sme_frequencia_escolar"}
     assert all(o.label == PROTOCOLO_DESCRICOES[o.id] for o in options)
@@ -56,9 +54,7 @@ def test_wide_counts_options_use_backend_labels_and_drop_zeros():
 
 
 def test_wide_counts_options_empty_when_nothing_present():
-    options = build_options(
-        FILTER_OPTION_CONFIGS["protocolo_descricoes"], []
-    )
+    options = build_options(FILTER_OPTION_CONFIGS["protocolo_descricoes"], [])
     assert options == []
 
 
@@ -102,12 +98,8 @@ def test_bool_options_fixed_order_and_labels():
         ("false", "Sem Bolsa Família"),
     ]
 
-    only_false = build_options(
-        FILTER_OPTION_CONFIGS["bolsa_familia"], rows[:1]
-    )
-    assert [(o.id, o.label) for o in only_false] == [
-        ("false", "Sem Bolsa Família")
-    ]
+    only_false = build_options(FILTER_OPTION_CONFIGS["bolsa_familia"], rows[:1])
+    assert [(o.id, o.label) for o in only_false] == [("false", "Sem Bolsa Família")]
 
 
 def test_wide_secretaria_options_intersect_access_and_fixed_order():
@@ -116,9 +108,7 @@ def test_wide_secretaria_options_intersect_access_and_fixed_order():
         "assistencia_protocolos_total": 1,
         "educacao_protocolos_total": 0,
     }
-    options = build_options(
-        FILTER_OPTION_CONFIGS["protocolo_secretarias"], [row]
-    )
+    options = build_options(FILTER_OPTION_CONFIGS["protocolo_secretarias"], [row])
     assert [(o.id, o.label) for o in options] == [
         ("SMAS", "Assistência (SMAS)"),
         ("SMS", "Saúde (SMS)"),

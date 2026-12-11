@@ -109,17 +109,18 @@ class BuscaAtivaTotais(BaseModel):
 
 
 class BuscaAtivaPontoMensal(BaseModel):
-    """Série mensal de busca ativa por fonte (SMS/SMAS)."""
+    """Série mensal de busca ativa por fonte (SMS/SMAS/SME)."""
 
     mes: str
     mes_label: str = ""
     smas: int = 0
     sms: int = 0
+    sme: int = 0
     total: int = 0
 
 
 class BuscaAtivaDesfechoMensal(BaseModel):
-    """Resultado SMAS por mês, quebrado por desfecho."""
+    """Resultado por mês, quebrado por desfecho (SMAS/SME)."""
 
     mes: str
     mes_label: str = ""
@@ -135,13 +136,21 @@ class BuscaAtivaCategoria(BaseModel):
 
 
 class BuscaAtivaDashboard(BaseModel):
-    """Seção "Busca Ativa" da Visão Geral (agregada via PostgREST)."""
+    """Seção "Busca Ativa" da Visão Geral (agregada via PostgREST).
+
+    As categorias SME (`sme_*`) carregam códigos crus (ex.: ``nao_localizado``);
+    a tradução para labels é responsabilidade do frontend.
+    """
 
     totais: BuscaAtivaTotais = BuscaAtivaTotais()
     evolucao_mensal: list[BuscaAtivaPontoMensal] = []
     smas_desfecho_mensal: list[BuscaAtivaDesfechoMensal] = []
+    sme_desfecho_mensal: list[BuscaAtivaDesfechoMensal] = []
     smas_tipos: list[BuscaAtivaCategoria] = []
     sms_publicos: list[BuscaAtivaCategoria] = []
+    sme_resultados: list[BuscaAtivaCategoria] = []
+    sme_canais: list[BuscaAtivaCategoria] = []
+    sme_contato_resultados: list[BuscaAtivaCategoria] = []
 
 
 class Dashboard(BaseModel):

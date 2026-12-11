@@ -407,9 +407,7 @@ class PostgrestParticipantRepository(ParticipantRepository):
                         self._client,
                         self._client.table(TABLE_PROTOCOLOS_WIDE)
                         .select("*")
-                        .filter(
-                            "id_membro_familia", "eq", str(id_membro_familia)
-                        )
+                        .filter("id_membro_familia", "eq", str(id_membro_familia))
                         .limit(1),
                     ),
                     fetch_pages(
@@ -718,9 +716,13 @@ class PostgrestParticipantRepository(ParticipantRepository):
             if cached is not None:
                 return cached
 
-        search_term, situacao_values, protocolo_filters, scalar_filters, busca_ativa_values = split_filters(
-            filters
-        )
+        (
+            search_term,
+            situacao_values,
+            protocolo_filters,
+            scalar_filters,
+            busca_ativa_values,
+        ) = split_filters(filters)
         if situacao_values:
             scalar_filters["situacao"] = situacao_values
         disparo_jornadas, disparo_statuses = split_disparo_filters(filters)

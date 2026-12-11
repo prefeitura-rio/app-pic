@@ -33,6 +33,57 @@ from src.pic.infrastructure.repositories.helpers.participant_query_mapping impor
     BUSCA_ATIVA_SEM_ID,
 )
 
+# Label maps (código → texto) dos campos da busca ativa SME. Mantidos em
+# sincronia com src/frontend/app/components/busca-ativa/utils.ts.
+SME_CANAL_LABELS = {"ligacao": "Ligação", "outra_fonte": "Outra fonte"}
+
+SME_RESULTADO_LABELS = {
+    "nao_localizado": "Não localizado",
+    "localizado_rede_municipal": "Localizado — rede municipal",
+    "localizado_outra_rede": "Localizado — outra rede",
+    "localizado_outro_municipio": "Localizado — outro município",
+    "em_acompanhamento": "Em acompanhamento",
+}
+
+SME_CONTATO_RESULTADO_LABELS = {
+    "atendeu": "Atendeu",
+    "ninguem_atendeu": "Ninguém atendeu",
+    "numero_invalido": "Número inválido",
+    "informacao_obtida": "Informação obtida",
+}
+
+SME_QUEM_ATENDEU_LABELS = {
+    "mae": "Mãe",
+    "pai": "Pai",
+    "responsavel_legal": "Responsável legal",
+    "outra_pessoa": "Outra pessoa",
+}
+
+SME_PROTOCOLO_STATUS_LABELS = {
+    "regular": "Regular",
+    "atencao": "Atenção",
+    "irregular": "Irregular",
+}
+
+
+def _translate_code(mapping: dict[str, str]) -> Callable[[Any], Any]:
+    """Translate a snake_case code to its label (fallback: the raw value)."""
+
+    def _translate(value: Any) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        return mapping.get(str(value).strip(), str(value))
+
+    return _translate
+
+
+def _translate_sme_status(value: Any) -> str | None:
+    """Normalize the lowercase `sme_protocolo_status` to a capital label."""
+    if value is None or not str(value).strip():
+        return None
+    return SME_PROTOCOLO_STATUS_LABELS.get(str(value).strip().lower(), str(value))
+
+
 BUSCA_ATIVA_CSV_COLUMNS: list[str] = [
     "id_membro_familia",
     "cpf",
@@ -51,11 +102,22 @@ BUSCA_ATIVA_CSV_COLUMNS: list[str] = [
     "smas_familia_localizada_indicador",
     "smas_protocolo_violado",
     "smas_motivo_nao_localizada",
+    "sme_canal",
+    "sme_modalidade",
+    "sme_resultado",
+    "sme_contato_resultado",
+    "sme_quem_atendeu",
+    "sme_colaborou",
+    "sme_em_fila_indicador",
+    "sme_protocolo_id",
+    "sme_protocolo_status",
     "unidade_sms_nome",
     "unidade_sms_equipe",
     "unidade_sms_regional",
     "unidade_smas_nome",
     "unidade_smas_regional",
+    "unidade_sme_escola",
+    "unidade_sme_cre",
 ]
 
 
@@ -87,6 +149,16 @@ BUSCA_ATIVA_TRANSFORMATIONS: dict[str, tuple[str, Callable[[Any], Any] | None]] 
     ),
     "smas_protocolo_violado": ("smas_protocolo_violado", _join_array),
     "smas_motivo_nao_localizada": ("smas_motivo_nao_localizada", _join_array),
+    "sme_canal": ("sme_canal", _translate_code(SME_CANAL_LABELS)),
+    "sme_resultado": ("sme_resultado", _translate_code(SME_RESULTADO_LABELS)),
+    "sme_contato_resultado": (
+        "sme_contato_resultado",
+        _translate_code(SME_CONTATO_RESULTADO_LABELS),
+    ),
+    "sme_quem_atendeu": ("sme_quem_atendeu", _translate_code(SME_QUEM_ATENDEU_LABELS)),
+    "sme_colaborou": ("sme_colaborou", _translate_busca_ativa),
+    "sme_em_fila_indicador": ("sme_em_fila_indicador", _translate_busca_ativa),
+    "sme_protocolo_status": ("sme_protocolo_status", _translate_sme_status),
 }
 
 
@@ -108,6 +180,19 @@ BUSCA_ATIVA_SECRETARIA_COLUMNS: dict[str, list[str]] = {
         "unidade_smas_nome",
         "unidade_smas_regional",
     ],
+    "SME": [
+        "sme_canal",
+        "sme_modalidade",
+        "sme_resultado",
+        "sme_contato_resultado",
+        "sme_quem_atendeu",
+        "sme_colaborou",
+        "sme_em_fila_indicador",
+        "sme_protocolo_id",
+        "sme_protocolo_status",
+        "unidade_sme_escola",
+        "unidade_sme_cre",
+    ],
 }
 
 # Secretarias that originate busca ativa events (keys of the column map).
@@ -117,10 +202,9 @@ BUSCA_ATIVA_FONTES: frozenset[str] = frozenset(BUSCA_ATIVA_SECRETARIA_COLUMNS)
 def selected_fontes_from_filter(raw: str | None) -> list[str] | None:
     """Parse the `busca_ativa` filter value into the selected event fontes.
 
-    The frontend sends a pipe-separated list (`SMAS|SMS`); commas are accepted
-    too for robustness. Returns `None` when the filter is absent (no recorte),
-    and the subset of `{SMS, SMAS}` otherwise (possibly empty for an SME-only
-    selection, which yields no events).
+    The frontend sends a pipe-separated list (`SMAS|SMS|SME`); commas are
+    accepted too for robustness. Returns `None` when the filter is absent (no
+    recorte), and the subset of `{SMS, SMAS, SME}` otherwise.
     """
     if not raw:
         return None
@@ -151,7 +235,7 @@ def _hidden_columns(
     """Event columns the user must not see.
 
     The visible secretarias are the intersection of the user's access (all of
-    `{SMS, SMAS}` under full access) and, when present, the selected filter
+    `{SMS, SMAS, SME}` under full access) and, when present, the selected filter
     fontes. Columns of secretarias outside that intersection are hidden
     (mirrors the participant export's `export_hidden_columns`).
     """

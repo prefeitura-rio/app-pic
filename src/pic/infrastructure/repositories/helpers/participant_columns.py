@@ -60,6 +60,7 @@ BASE_LIST_COLUMNS = [
     "has_cartao_pic",
     "busca_ativa_smas_30d_indicador",
     "busca_ativa_sms_30d_indicador",
+    "busca_ativa_sme_30d_indicador",
 ]
 
 # Full-access extras returned verbatim from the resumo table.

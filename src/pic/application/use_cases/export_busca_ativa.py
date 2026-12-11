@@ -123,13 +123,25 @@ class ExportBuscaAtivaUseCase:
         )
         merged["smas_protocolo_violado"] = evento.smas_protocolo_violado
         merged["smas_motivo_nao_localizada"] = evento.smas_motivo_nao_localizada
+        merged["sme_canal"] = evento.sme_canal
+        merged["sme_modalidade"] = evento.sme_modalidade
+        merged["sme_resultado"] = evento.sme_resultado
+        merged["sme_contato_resultado"] = evento.sme_contato_resultado
+        merged["sme_quem_atendeu"] = evento.sme_quem_atendeu
+        merged["sme_colaborou"] = evento.sme_colaborou
+        merged["sme_em_fila_indicador"] = evento.sme_em_fila_indicador
+        merged["sme_protocolo_id"] = evento.sme_protocolo_id
+        merged["sme_protocolo_status"] = evento.sme_protocolo_status
 
         unidade = evento.unidade_referenciada
         sms = unidade.sms if unidade else None
         smas = unidade.smas if unidade else None
+        sme = unidade.sme if unidade else None
         merged["unidade_sms_nome"] = sms.nome if sms else None
         merged["unidade_sms_equipe"] = sms.equipe_nome if sms else None
         merged["unidade_sms_regional"] = sms.regional if sms else None
         merged["unidade_smas_nome"] = smas.nome if smas else None
         merged["unidade_smas_regional"] = smas.regional if smas else None
+        merged["unidade_sme_escola"] = sme.nome if sme else None
+        merged["unidade_sme_cre"] = sme.regional if sme else None
         return merged
