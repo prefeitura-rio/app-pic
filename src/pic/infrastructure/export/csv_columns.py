@@ -130,6 +130,7 @@ EXPORT_CSV_COLUMNS: list[str] = [
     "status_cartao_pic",
     "busca_ativa_smas_30d",
     "busca_ativa_sms_30d",
+    "busca_ativa_sme_30d",
     "latitude",
     "longitude",
     "total_fracao",
@@ -192,6 +193,10 @@ CSV_TRANSFORMATIONS: dict[str, tuple[str, Callable[[Any], Any] | None]] = {
     ),
     "busca_ativa_sms_30d": (
         "busca_ativa_sms_30d_indicador",
+        _translate_busca_ativa,
+    ),
+    "busca_ativa_sme_30d": (
+        "busca_ativa_sme_30d_indicador",
         _translate_busca_ativa,
     ),
     "possui_cobertura_clinica_da_familia": (

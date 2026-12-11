@@ -5,8 +5,13 @@ import polars as pl
 from src.pic.domain.models.admin import IdWithName, UserAccessRecord
 
 _ID_LIST_KEYS = [
-    "id_cras_list", "id_escola_list", "id_cre_list", "id_ap_list",
-    "id_cas_list", "id_clinica_familia_list", "id_equipe_familia_list",
+    "id_cras_list",
+    "id_escola_list",
+    "id_cre_list",
+    "id_ap_list",
+    "id_cas_list",
+    "id_clinica_familia_list",
+    "id_equipe_familia_list",
 ]
 
 

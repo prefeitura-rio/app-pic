@@ -133,6 +133,7 @@ async def get_current_user_permissions(
         HTTPException 500: If failed to load permissions
     """
     import time
+
     perm_start = time.perf_counter()
 
     from src.core.security.permissions_models import PermissionDeniedError
@@ -198,6 +199,7 @@ async def get_current_user_permissions_v2(
         HTTPException 500: If failed to load permissions
     """
     import time
+
     perm_start = time.perf_counter()
 
     from src.core.security.permissions_models import PermissionDeniedError

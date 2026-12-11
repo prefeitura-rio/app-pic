@@ -104,6 +104,7 @@ PARTICIPANT_SORTABLE_COLUMNS = {
 
 SENSITIVE_COLUMNS = ["latitude", "longitude"]  # Colunas a ocultar para não-super-admins
 
+
 @router.get(
     "/participants",
     summary="Listar participantes com filtros, paginação e ordenação",
@@ -240,11 +241,9 @@ async def get_participants(
 
             cpfs_pagina = [p["cpf"] for p in data_json if p.get("cpf")]
             if cpfs_pagina:
-                df_lookup = (
-                    df_motivos
-                    .select(["cpf", "protocolo_id", "protocolo_motivo"])
-                    .filter(pl.col("cpf").is_in(cpfs_pagina))
-                )
+                df_lookup = df_motivos.select(
+                    ["cpf", "protocolo_id", "protocolo_motivo"]
+                ).filter(pl.col("cpf").is_in(cpfs_pagina))
 
                 lookup = {}
                 for row in df_lookup.iter_rows(named=True):
@@ -252,7 +251,7 @@ async def get_participants(
 
                 for participant in data_json:
                     cpf = participant.get("cpf")
-                    for protocolo in (participant.get("protocolo_listagem") or []):
+                    for protocolo in participant.get("protocolo_listagem") or []:
                         if protocolo.get("irregular_indicador"):
                             protocolo["protocolo_motivo"] = lookup.get(
                                 (cpf, protocolo.get("id")), None
@@ -291,10 +290,10 @@ _PARTICIPANT_CSV_COLUMNS = [
     "cpf",
     "nascimento_data",
     "idade",
-    "endereco",           # → endereco_smas_endereco
-    "complemento",        # → endereco_smas_complemento
-    "bairro",             # → endereco_smas_bairro
-    "endereco_sms",       # struct: .endereco / .complemento / .bairro (tratado abaixo)
+    "endereco",  # → endereco_smas_endereco
+    "complemento",  # → endereco_smas_complemento
+    "bairro",  # → endereco_smas_bairro
+    "endereco_sms",  # struct: .endereco / .complemento / .bairro (tratado abaixo)
     "telefone_1_ddd",
     "telefone_1_numero",
     "telefone_2_ddd",
@@ -448,7 +447,7 @@ def _df_to_csv_stream(df: pl.DataFrame):
 
     # BOM UTF-8 + cabeçalho
     header_line = DELIM.join(_CSV_HEADERS)
-    yield ("\uFEFF" + header_line + "\n").encode("utf-8")
+    yield ("\ufeff" + header_line + "\n").encode("utf-8")
 
     rows_buffer: list[str] = []
 
@@ -589,7 +588,9 @@ async def export_participants_csv(
             if filter_key in PARTICIPANT_FILTER_COLUMN_MAP:
                 column_name = PARTICIPANT_FILTER_COLUMN_MAP[filter_key]
                 if isinstance(filter_value, str) and "|" in filter_value:
-                    filter_value = [v.strip() for v in filter_value.split("|") if v.strip()]
+                    filter_value = [
+                        v.strip() for v in filter_value.split("|") if v.strip()
+                    ]
                 column_filters[column_name] = filter_value
 
         sort_column = None
@@ -605,7 +606,7 @@ async def export_participants_csv(
             filters_dict=column_filters,
             page=1,
             page_size=-1,
-            filter_columns_config={},   # Não precisamos de filter_options no export
+            filter_columns_config={},  # Não precisamos de filter_options no export
             search_term=search_term,
             search_columns=(
                 ["nome", "cpf", "id_membro_familia", "id_familia"]

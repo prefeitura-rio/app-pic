@@ -54,7 +54,7 @@ def require_groups(*required_groups: str):
     """
 
     async def check_groups(
-        token_payload: Annotated[dict[str, Any], Depends(verify_jwt)]
+        token_payload: Annotated[dict[str, Any], Depends(verify_jwt)],
     ) -> dict[str, Any]:
         user_groups = get_user_groups(token_payload)
 
@@ -92,7 +92,7 @@ def require_all_groups(*required_groups: str):
     """
 
     async def check_all_groups(
-        token_payload: Annotated[dict[str, Any], Depends(verify_jwt)]
+        token_payload: Annotated[dict[str, Any], Depends(verify_jwt)],
     ) -> dict[str, Any]:
         user_groups = get_user_groups(token_payload)
 

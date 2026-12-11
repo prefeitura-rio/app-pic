@@ -261,9 +261,7 @@ def _filter_manageable_users(
         "id_clinica_familia": set(
             admin_permissions.get_filter_ids("id_clinica_familia")
         ),
-        "id_equipe_familia": set(
-            admin_permissions.get_filter_ids("id_equipe_familia")
-        ),
+        "id_equipe_familia": set(admin_permissions.get_filter_ids("id_equipe_familia")),
     }
 
     # OTIMIZAÇÃO POLARS: Usar to_dicts() para iterar (governance table é pequena ~100 rows max)
@@ -593,9 +591,7 @@ def _extract_unique_ids(
     result = []
     for nome in sorted(nome_to_ids.keys()):
         ids = nome_to_ids[nome]
-        result.append(
-            IdWithName(id=",".join(ids), nome=nome)
-        )
+        result.append(IdWithName(id=",".join(ids), nome=nome))
 
     return result
 
@@ -1237,7 +1233,7 @@ async def upsert_user(
                 all_updates = struct_updates + ["updated_at = CURRENT_TIMESTAMP()"]
                 query = f"""
                 UPDATE `{PROJECT_ID}.{DATASET_ID}.{TABLE_ID_DATA_ACCESS}`
-                SET {', '.join(all_updates)}
+                SET {", ".join(all_updates)}
                 WHERE cpf = @cpf
                 """
                 parameters = [bigquery.ScalarQueryParameter("cpf", "STRING", cpf)]
@@ -1844,7 +1840,9 @@ async def batch_update_permissions(
     id_ap_sql = _convert_id_list_to_bq_struct(request.id_ap_list)
     id_cas_sql = _convert_id_list_to_bq_struct(request.id_cas_list)
     id_clinica_sql = _convert_id_list_to_bq_struct(request.id_clinica_familia_list)
-    id_equipe_familia_sql = _convert_id_list_to_bq_struct(request.id_equipe_familia_list)
+    id_equipe_familia_sql = _convert_id_list_to_bq_struct(
+        request.id_equipe_familia_list
+    )
 
     # Preparar secretaria_acesso para SQL (converter "NULL" string para SQL NULL)
     if not request.secretaria_acesso or request.secretaria_acesso == "NULL":

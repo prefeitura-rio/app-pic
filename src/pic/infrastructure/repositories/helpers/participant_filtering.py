@@ -62,8 +62,9 @@ CARTAO_PIC_STATUS_VALUES = {
     "sem_direito": "null",
 }
 
-# Secretarias selectable in the busca ativa filter (SME included even though it
-# has no indicator column yet — an SME-only selection matches nothing).
+# Secretarias selectable in the busca ativa filter. Each one maps to a
+# boolean 30d indicator column on the wide table (see
+# `BUSCA_ATIVA_INDICATOR_COLUMNS`).
 BUSCA_ATIVA_SECRETARIAS = frozenset({"SMAS", "SMS", "SME"})
 
 
@@ -146,9 +147,7 @@ def split_filters(
         for value in cartao_values:
             key = str(value)
             if key not in CARTAO_PIC_STATUS_VALUES:
-                raise ValidationError(
-                    f"Valor inválido para cartao_pic_status: {value}"
-                )
+                raise ValidationError(f"Valor inválido para cartao_pic_status: {value}")
             mapped.append(CARTAO_PIC_STATUS_VALUES[key])
         if mapped:
             column_filters["has_cartao_pic"] = mapped
@@ -243,9 +242,9 @@ def apply_scalar_filter(
         return query.filter(column, "is", bool_values[0])
 
     if column == "has_cartao_pic":
-        terms = [
-            f"{column}.is.{v}" for v in values if v != "null"
-        ] + [f"{column}.is.null" for v in values if v == "null"]
+        terms = [f"{column}.is.{v}" for v in values if v != "null"] + [
+            f"{column}.is.null" for v in values if v == "null"
+        ]
         if len(terms) > 1:
             return query.or_(",".join(terms))
         if terms[0] == f"{column}.is.null":
@@ -334,31 +333,30 @@ def apply_busca_ativa_filter(
     """Busca ativa filter on `endpoint_participante_protocolos_wide`.
 
     The wide table has one boolean indicator column per secretaria
-    (`busca_ativa_smas_30d_indicador` / `busca_ativa_sms_30d_indicador`, true
-    when the participant had busca ativa in the last 30 days). Selected
-    secretarias are ORed (`or=(col.is.true,...)`). SME has no column yet, so
-    when no selected secretaria maps to a column the query is forced to match
-    nothing (`id_membro_familia.is.null` — the key is never null).
+    (`busca_ativa_*_30d_indicador`, true when the participant had busca ativa
+    in the last 30 days). Selected secretarias are ORed
+    (`or=(col.is.true,...)`). When no selected secretaria maps to a column the
+    query is forced to match nothing (`id_membro_familia.is.null` — the key is
+    never null).
 
     When the special ``SEM_BUSCA`` value is present, the filter is negated:
     the participant must have NO busca ativa in the columns the user can see
-    (`allowed_secretarias=None` means full access → SMAS+SMS; partial access
-    → only the accessible ones). Each accessible column is ANDed as
-    `col.not.is.true` (covers false and null). With no accessible column the
-    filter is a no-op (nothing to restrict).
+    (`allowed_secretarias=None` means full access → all indicator columns;
+    partial access → only the accessible ones). Each accessible column is
+    ANDed as `col.not.is.true` (covers false and null). With no accessible
+    column the filter is a no-op (nothing to restrict).
     """
     if BUSCA_ATIVA_SEM_ID in secretarias:
         if allowed_secretarias is None:
-            secretaria_codes = ("SMAS", "SMS")
+            secretaria_codes = tuple(BUSCA_ATIVA_INDICATOR_COLUMNS)
         else:
             secretaria_codes = [
                 secretaria
-                for secretaria in ("SMAS", "SMS")
+                for secretaria in BUSCA_ATIVA_INDICATOR_COLUMNS
                 if secretaria in allowed_secretarias
             ]
         columns = [
-            BUSCA_ATIVA_INDICATOR_COLUMNS[secretaria]
-            for secretaria in secretaria_codes
+            BUSCA_ATIVA_INDICATOR_COLUMNS[secretaria] for secretaria in secretaria_codes
         ]
         if not columns:
             return query

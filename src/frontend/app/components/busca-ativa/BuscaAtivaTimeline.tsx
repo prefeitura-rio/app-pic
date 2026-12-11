@@ -10,7 +10,18 @@ import {
 	CollapsibleTrigger,
 } from "@/app/components/ui/collapsible";
 import type { BuscaAtivaEvento } from "@/app/types";
-import { buscaAtivaTitulo, FONTE_LABELS, formatBuscaAtivaData } from "./utils";
+import {
+	buscaAtivaTitulo,
+	FONTE_LABELS,
+	formatBuscaAtivaData,
+	smeLabel,
+	SME_CONTATO_RESULTADO_LABELS,
+	SME_CANAL_LABELS,
+	SME_PROTOCOLO_LABELS,
+	SME_PROTOCOLO_STATUS_LABELS,
+	SME_QUEM_ATENDEU_LABELS,
+	SME_RESULTADO_LABELS,
+} from "./utils";
 
 /**
  * Linha do tempo da busca ativa, do evento mais recente (topo, logo abaixo
@@ -28,6 +39,7 @@ function BuscaAtivaDetalhes({ evento }: { evento: BuscaAtivaEvento }) {
 
 	const unidadeSms = evento.unidade_referenciada?.sms;
 	const unidadeSmas = evento.unidade_referenciada?.smas;
+	const unidadeSme = evento.unidade_referenciada?.sme;
 
 	return (
 		<div className="pt-2 pl-3 pb-1 space-y-2">
@@ -124,6 +136,85 @@ function BuscaAtivaDetalhes({ evento }: { evento: BuscaAtivaEvento }) {
 					)}
 				</>
 			)}
+
+			{evento.fonte === "SME" && (
+				<>
+					{unidadeSme && (unidadeSme.nome || unidadeSme.regional) && (
+						<div className="text-sm space-y-1">
+							{unidadeSme.nome && (
+								<p>
+									<span className="text-muted-foreground">Escola: </span>
+									{unidadeSme.nome}
+								</p>
+							)}
+							{unidadeSme.regional && (
+								<p>
+									<span className="text-muted-foreground">CRE: </span>
+									{unidadeSme.regional}
+								</p>
+							)}
+						</div>
+					)}
+					{evento.sme_canal && (
+						<p className="text-sm">
+							<span className="text-muted-foreground">Canal: </span>
+							{smeLabel(SME_CANAL_LABELS, evento.sme_canal)}
+						</p>
+					)}
+					{evento.sme_resultado && (
+						<Badge variant="secondary" className="text-xs">
+							{smeLabel(SME_RESULTADO_LABELS, evento.sme_resultado)}
+						</Badge>
+					)}
+					{evento.sme_em_fila_indicador === true && (
+						<Badge
+							variant="warning"
+							className="text-xs"
+							title="Aguardando vaga na fila de matrícula de creche ou pré-escola"
+						>
+							Fila de matrícula (creche/pré-escola)
+						</Badge>
+					)}
+					{evento.sme_contato_resultado && (
+						<p className="text-sm">
+							<span className="text-muted-foreground">Resultado do contato: </span>
+							{smeLabel(
+								SME_CONTATO_RESULTADO_LABELS,
+								evento.sme_contato_resultado,
+							)}
+						</p>
+					)}
+					{evento.sme_quem_atendeu && (
+						<p className="text-sm">
+							<span className="text-muted-foreground">Quem atendeu: </span>
+							{smeLabel(SME_QUEM_ATENDEU_LABELS, evento.sme_quem_atendeu)}
+						</p>
+					)}
+					{evento.sme_colaborou === true && (
+						<p className="text-sm">
+							<span className="text-muted-foreground">Colaborou: </span>
+							sim
+						</p>
+					)}
+					{evento.sme_protocolo_id && (
+						<div>
+							<p className="text-xs text-muted-foreground mb-1">Protocolo</p>
+							<div className="text-sm flex items-start gap-2 flex-wrap">
+								<AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+								{smeLabel(SME_PROTOCOLO_LABELS, evento.sme_protocolo_id)}
+								{evento.sme_protocolo_status && (
+									<Badge variant="outline" className="text-xs">
+										{smeLabel(
+											SME_PROTOCOLO_STATUS_LABELS,
+											evento.sme_protocolo_status,
+										)}
+									</Badge>
+								)}
+							</div>
+						</div>
+					)}
+				</>
+			)}
 		</div>
 	);
 }
@@ -143,7 +234,13 @@ function BuscaAtivaTimelineNode({ evento }: { evento: BuscaAtivaEvento }) {
 				</span>
 			)}
 			<Badge
-				variant={evento.fonte === "SMAS" ? "warning" : "secondary"}
+				variant={
+					evento.fonte === "SMAS"
+						? "warning"
+						: evento.fonte === "SME"
+							? "default"
+							: "secondary"
+				}
 				className="text-xs"
 			>
 				{fonteLabel}
@@ -211,7 +308,11 @@ export function BuscaAtivaTimeline({
 						<div className="flex items-start gap-3">
 							<span
 								className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 border-background ${
-									evento.fonte === "SMAS" ? "bg-amber-500" : "bg-primary"
+									evento.fonte === "SMAS"
+										? "bg-amber-500"
+										: evento.fonte === "SME"
+											? "bg-emerald-500"
+											: "bg-primary"
 								}`}
 							/>
 							<BuscaAtivaTimelineNode evento={evento} />

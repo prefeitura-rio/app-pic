@@ -29,9 +29,7 @@ def test_list_item_serialization():
 
 
 def test_list_item_extra_fields_ignored():
-    item = ParticipanteListItem(
-        **{"nome": "Joao", "extra_field": "should_be_ignored"}
-    )
+    item = ParticipanteListItem(**{"nome": "Joao", "extra_field": "should_be_ignored"})
     assert item.nome == "Joao"
     assert not hasattr(item, "extra_field")
 

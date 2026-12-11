@@ -54,7 +54,9 @@ from src.pic.presentation.v2._helpers import (
 from src.pic.presentation.v2.schemas import AdminUsersResponse
 from src.utils.log import logger
 
-router = APIRouter(prefix="/admin", dependencies=[Depends(verify_jwt)], tags=["Admin V2"])
+router = APIRouter(
+    prefix="/admin", dependencies=[Depends(verify_jwt)], tags=["Admin V2"]
+)
 
 _UNIT_TYPE_PATTERN = "^(" + "|".join(UNIT_TYPE_REGISTRY.keys()) + ")$"
 
@@ -79,9 +81,7 @@ async def get_available_unit_ids_v2(
         return await use_case.execute(
             permissions,
             unit_type,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
             bypass_cache=bypass_cache,
         )
     except NotFoundError as e:
@@ -100,15 +100,16 @@ async def get_current_user_v2(
     permissions: CurrentUserPermissionsV2,
     credentials: HTTPAuthorizationCredentials = Security(security),
     data_proxy_token: str | None = Header(None, alias="X-Access-Token"),
-    force_sync: bool = Query(False, description="Force sync of ALL policies (set on fresh OAuth login via policy_force_sync cookie)."),
+    force_sync: bool = Query(
+        False,
+        description="Force sync of ALL policies (set on fresh OAuth login via policy_force_sync cookie).",
+    ),
     use_case: GetCurrentUserUseCase = Depends(get_current_user_use_case),
 ):
     try:
         return await use_case.execute(
             permissions,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
             force_sync=force_sync,
         )
     except NotFoundError as e:
@@ -148,9 +149,7 @@ async def list_users_v2(
             secretarias_acesso=secretarias_acesso,
             search=search,
             bypass_cache=bypass_cache,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
         )
         return AdminUsersResponse(meta=meta, data=users, filters=filter_options)
     except NotFoundError as e:
@@ -181,9 +180,7 @@ async def upsert_user_v2(
             permissions,
             cpf,
             request,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
         )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -208,9 +205,7 @@ async def delete_user_v2(
         await use_case.execute(
             permissions,
             cpf,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
         )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -237,9 +232,7 @@ async def batch_import_users_v2(
             permissions,
             filename=file.filename,
             content=content,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
         )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e

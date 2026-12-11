@@ -131,9 +131,7 @@ def test_row_translates_busca_ativa_columns():
         == "-"
     )
     assert (
-        _values({"busca_ativa_sms_30d_indicador": True}, headers)[
-            "busca_ativa_sms_30d"
-        ]
+        _values({"busca_ativa_sms_30d_indicador": True}, headers)["busca_ativa_sms_30d"]
         == "sim"
     )
 

@@ -187,8 +187,7 @@ SECRETARIA_LABELS = {
     "SMS": "Saúde (SMS)",
 }
 
-# Busca ativa filter: fixed secretaria set (SME has no column yet, but is still
-# offered for future-proofing), intersected with the user's access.
+# Busca ativa filter: fixed secretaria set, intersected with the user's access.
 BUSCA_ATIVA_ORDER = ["SMAS", "SMS", "SME"]
 
 BUSCA_ATIVA_LABELS = {
@@ -218,12 +217,8 @@ PROTOCOLO_DESCRICOES: dict[str, str] = {
         "Família da Criança e Gestante com o CadÚnico atualizado"
     ),
     "sme_frequencia_escolar": "Criança frequentando creche ou pré-escola",
-    "sme_matriculado_creche": (
-        "Criança de 6m a 3a11m inscrita para vaga de creche"
-    ),
-    "sme_matriculado_pre_escola": (
-        "Criança de 4 a 5a11m matriculada na pré-escola"
-    ),
+    "sme_matriculado_creche": ("Criança de 6m a 3a11m inscrita para vaga de creche"),
+    "sme_matriculado_pre_escola": ("Criança de 4 a 5a11m matriculada na pré-escola"),
     "sms_consulta_puerperal": (
         "Gestante com consulta puerperal até 7 dias após o parto"
     ),
@@ -287,11 +282,7 @@ def _unit_options(
         if not _non_empty(id_value):
             continue
         id_str = str(id_value)
-        label = (
-            str(row[label_column])
-            if _non_empty(row.get(label_column))
-            else id_str
-        )
+        label = str(row[label_column]) if _non_empty(row.get(label_column)) else id_str
         pair = (id_str, label)
         if pair in seen_pairs:
             continue
@@ -411,16 +402,14 @@ def _busca_ativa_options(
     """Busca ativa options: the fixed {SMAS, SMS, SME} set intersected with the
     user's access (`None` = full access → all three), plus the "Sem busca
     ativa" option when the user can see at least one busca-ativa column
-    (SMAS/SMS under partial access, both under full access)."""
+    (partial access with any of SMAS/SMS/SME, or full access)."""
     options = [
         FilterOption(id=secretaria, label=BUSCA_ATIVA_LABELS[secretaria])
         for secretaria in BUSCA_ATIVA_ORDER
         if allowed_secretarias is None or secretaria in allowed_secretarias
     ]
     if allowed_secretarias is None or allowed_secretarias & {"SMAS", "SMS"}:
-        options.append(
-            FilterOption(id=BUSCA_ATIVA_SEM_ID, label=BUSCA_ATIVA_SEM_LABEL)
-        )
+        options.append(FilterOption(id=BUSCA_ATIVA_SEM_ID, label=BUSCA_ATIVA_SEM_LABEL))
     return options
 
 

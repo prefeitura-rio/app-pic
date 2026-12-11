@@ -75,8 +75,10 @@ class ListUsersUseCase:
                 page_size=meta.page_size,
                 total_rows=total_after_filter,
                 total_pages=(
-                    (total_after_filter + (meta.page_size or 1) - 1) // (meta.page_size or 1)
-                    if meta.page_size else 1
+                    (total_after_filter + (meta.page_size or 1) - 1)
+                    // (meta.page_size or 1)
+                    if meta.page_size
+                    else 1
                 ),
                 cache_hit=meta.cache_hit,
                 profiling=meta.profiling,
@@ -150,10 +152,14 @@ class UpsertUserUseCase:
             raise ForbiddenError("Voce nao pode editar suas proprias permissoes")
 
         if request.is_super_admin and not permissions.is_super_admin:
-            raise ForbiddenError("Apenas super admins podem criar ou promover outros super admins")
+            raise ForbiddenError(
+                "Apenas super admins podem criar ou promover outros super admins"
+            )
 
         if request.is_super_admin:
-            raise ForbiddenError("Criacao de super admins nao e permitida via interface")
+            raise ForbiddenError(
+                "Criacao de super admins nao e permitida via interface"
+            )
 
         if request.general_view is not None and not permissions.is_super_admin:
             raise ForbiddenError("Apenas super admins podem conceder a visao geral")
@@ -167,16 +173,24 @@ class UpsertUserUseCase:
             "id_clinica_familia_list": request.id_clinica_familia_list,
             "id_equipe_familia_list": request.id_equipe_familia_list,
         }
-        target_ids_to_validate = {k: v for k, v in target_ids_dict.items() if v is not None}
+        target_ids_to_validate = {
+            k: v for k, v in target_ids_dict.items() if v is not None
+        }
 
         if target_ids_to_validate:
             validate_segmented_admin_can_manage(permissions, target_ids_to_validate)
         if request.secretarias_acesso is not None:
-            validate_secretarias_acesso_permission(permissions, request.secretarias_acesso)
-        validate_equipment_secretaria_consistency(target_ids_dict, request.secretarias_acesso)
+            validate_secretarias_acesso_permission(
+                permissions, request.secretarias_acesso
+            )
+        validate_equipment_secretaria_consistency(
+            target_ids_dict, request.secretarias_acesso
+        )
 
         is_new = not user_exists
-        permission_value = calculate_permission(request.is_admin, request.is_super_admin)
+        permission_value = calculate_permission(
+            request.is_admin, request.is_super_admin
+        )
 
         fields: dict[str, Any] = {}
         if request.email is not None:
@@ -195,10 +209,13 @@ class UpsertUserUseCase:
             fields["general_view"] = request.general_view
 
         is_full_update = (
-            request.email is not None or request.nome is not None
-            or request.ocupacao is not None or request.secretaria is not None
+            request.email is not None
+            or request.nome is not None
+            or request.ocupacao is not None
+            or request.secretaria is not None
             or request.secretarias_acesso is not None
-            or request.id_cras_list is not None or request.id_escola_list is not None
+            or request.id_cras_list is not None
+            or request.id_escola_list is not None
         )
 
         if is_full_update:
@@ -219,9 +236,13 @@ class UpsertUserUseCase:
         }
 
         if is_new:
-            await self._repo.insert_user(cpf=cpf, fields=fields, id_lists=id_lists, created_by=permissions.cpf)
+            await self._repo.insert_user(
+                cpf=cpf, fields=fields, id_lists=id_lists, created_by=permissions.cpf
+            )
         else:
-            await self._repo.update_user(cpf=cpf, fields=fields, id_lists=id_lists, updated_by=permissions.cpf)
+            await self._repo.update_user(
+                cpf=cpf, fields=fields, id_lists=id_lists, updated_by=permissions.cpf
+            )
 
         row_dict = await self._repo.fetch_user_record(cpf, user_token=user_token)
 

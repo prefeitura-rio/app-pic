@@ -102,4 +102,6 @@ async def get_dashboard(
     elapsed = time.perf_counter() - endpoint_start
     logger.info(f"V2 dashboard endpoint completed in {elapsed:.3f}s")
 
-    return DashboardV2Response(data=result.data, can_view_dashboard=result.can_view_dashboard)
+    return DashboardV2Response(
+        data=result.data, can_view_dashboard=result.can_view_dashboard
+    )

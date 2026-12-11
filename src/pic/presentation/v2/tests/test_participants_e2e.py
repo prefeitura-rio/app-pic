@@ -567,12 +567,22 @@ async def test_detail_returns_full_envelope(client, override_use_cases):
         "smas_familia_localizada_indicador",
         "smas_protocolo_violado",
         "smas_motivo_nao_localizada",
+        "sme_canal",
+        "sme_modalidade",
+        "sme_resultado",
+        "sme_contato_resultado",
+        "sme_quem_atendeu",
+        "sme_colaborou",
+        "sme_em_fila_indicador",
+        "sme_protocolo_id",
+        "sme_protocolo_status",
         "processed_at",
         "unidade_referenciada",
     }
     assert busca_ativa[0]["fonte"] == "SMAS"
     assert busca_ativa[0]["unidade_referenciada"]["smas"]["nome"] == "CRAS Madureira"
     assert busca_ativa[0]["unidade_referenciada"]["sms"] is None
+    assert busca_ativa[0]["unidade_referenciada"]["sme"] is None
 
     _, detail_use_case, _ = override_use_cases
     assert detail_use_case.received["user_token"] == "fake-access-token"
