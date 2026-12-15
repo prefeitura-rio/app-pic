@@ -13,6 +13,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import type { ElementRef } from "react";
 import { useAnonymizeData } from "@/app/hooks/useAnonymizeData";
+import { AtualizacoesPainel } from "@/app/components/atualizacoes-painel/AtualizacoesPainel";
 import { Badge } from "@/app/components/ui/badge";
 import { CartaoPicBadge } from "@/app/components/CartaoPicBadge";
 import { Button } from "@/app/components/ui/button";
@@ -335,6 +336,7 @@ interface ProfessionalTabProps {
 	onSortChange?: (sortBy: string, sortOrder: SortOrder) => void;
 	isSuperAdmin?: boolean;
 	secretariasAcesso?: string[];
+	userId?: string;
 	geospatialLayers?: GeospatialLayer[];
 	geospatialLoading?: boolean;
 	geospatialFilters?: GeospatialFilters;
@@ -369,6 +371,7 @@ const ProfessionalTabComponent = ({
 	onSortChange,
 	isSuperAdmin = false,
 	secretariasAcesso = [],
+	userId,
 	geospatialLayers = [],
 	geospatialLoading = false,
 	geospatialFilters = {},
@@ -480,6 +483,11 @@ const ProfessionalTabComponent = ({
 					ver os detalhes de uma pessoa específica
 				</p>
 			</div>
+
+			{/* Painel de Atualizações — segue os ACESSOS do usuário (RLS), não os
+			    filtros da busca; monta/oculta pelo flag da própria resposta (§10).
+			    `userId` (sub do token) isola o badge por usuário no navegador. */}
+			<AtualizacoesPainel userId={userId} />
 
 			<FilterCard
 				filters={filters}

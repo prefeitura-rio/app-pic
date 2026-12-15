@@ -1122,6 +1122,7 @@ export function DashboardClient({
 								onSortChange={handleSortChange}
 								isSuperAdmin={currentUser?.is_super_admin || false}
 								secretariasAcesso={currentUser?.secretarias_acesso || []}
+								userId={userInfo?.sub ?? undefined}
 								geospatialLayers={geospatialLayers}
 								geospatialLoading={geospatialFetching}
 								geospatialFilters={geospatialFilters}
