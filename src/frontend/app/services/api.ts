@@ -28,6 +28,9 @@ import type {
 	ProtocolosResponse,
 	RegiaoDetalhesResponse,
 	RegiaoRegularidadeResponse,
+	TurmaAcompanhamento,
+	TurmaCreateRequest,
+	TurmaListResponse,
 	UnitType,
 	UserAccessRecord,
 } from "../types";
@@ -858,6 +861,8 @@ export const apiService = {
 			protocoloId?: string;
 			grupo?: string[];
 			hasBolsaFamilia?: boolean;
+			recorteCamada?: CamadaTerritorial | null;
+			recorteRegiao?: string[];
 		} = {},
 		bypassCache: boolean = false,
 		signal?: AbortSignal,
@@ -866,6 +871,12 @@ export const apiService = {
 		appendFiltrosCompartilhados(params, filters);
 		if (filters.protocoloId) {
 			params.append("protocolo_id", filters.protocoloId);
+		}
+		if (filters.recorteCamada && filters.recorteRegiao && filters.recorteRegiao.length > 0) {
+			params.append("recorte_camada", filters.recorteCamada);
+			for (const regiao of filters.recorteRegiao) {
+				params.append("recorte_regiao", regiao);
+			}
 		}
 		if (bypassCache) {
 			params.append("bypass_cache", "true");
@@ -950,6 +961,8 @@ export const apiService = {
 			hasBolsaFamilia?: boolean;
 			camada?: CamadaTerritorial;
 			regioes?: string[];
+			recorteCamada?: CamadaTerritorial | null;
+			recorteRegiao?: string[];
 		} = {},
 		bypassCache: boolean = false,
 		signal?: AbortSignal,
@@ -960,6 +973,12 @@ export const apiService = {
 			params.append("camada", filters.camada);
 			for (const regiao of filters.regioes) {
 				params.append("regiao", regiao);
+			}
+		}
+		if (filters.recorteCamada && filters.recorteRegiao && filters.recorteRegiao.length > 0) {
+			params.append("recorte_camada", filters.recorteCamada);
+			for (const regiao of filters.recorteRegiao) {
+				params.append("recorte_regiao", regiao);
 			}
 		}
 		if (bypassCache) {
@@ -989,5 +1008,47 @@ export const apiService = {
 		const res = await fetchFn();
 
 		return handleResponse<AtualizacoesRegionaisResponse>(res, fetchFn);
+	},
+
+	/**
+	 * Turmas de acompanhamento — lista (GET /api/v2/monitoring/turmas).
+	 */
+	async listTurmas(signal?: AbortSignal): Promise<TurmaListResponse> {
+		const url = `${BASE_URL}/api/v2/monitoring/turmas`;
+		const fetchFn = () => fetch(url, { cache: "no-store", signal });
+		const res = await fetchFn();
+
+		return handleResponse<TurmaListResponse>(res, fetchFn);
+	},
+
+	/**
+	 * Turmas de acompanhamento — cria (POST /api/v2/monitoring/turmas → 201).
+	 */
+	async createTurma(body: TurmaCreateRequest): Promise<TurmaAcompanhamento> {
+		const url = `${BASE_URL}/api/v2/monitoring/turmas`;
+		const fetchFn = () =>
+			fetch(url, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body),
+				cache: "no-store",
+			});
+		const res = await fetchFn();
+
+		return handleResponse<TurmaAcompanhamento>(res, fetchFn);
+	},
+
+	/**
+	 * Turmas de acompanhamento — exclui (DELETE /api/v2/monitoring/turmas/{id} → 204).
+	 */
+	async deleteTurma(id: number): Promise<void> {
+		const url = `${BASE_URL}/api/v2/monitoring/turmas/${id}`;
+		const fetchFn = () => fetch(url, { method: "DELETE" });
+		const res = await fetchFn();
+
+		if (res.status === 204) {
+			return; // Success - no content
+		}
+		await handleResponse<void>(res, fetchFn);
 	},
 };

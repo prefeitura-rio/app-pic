@@ -57,3 +57,17 @@ export function semanaLabel(weekStart: string): string {
 export function snapshotLabel(snapshot: string): string {
 	return dataCompleta.format(new Date(`${snapshot}T12:00:00`));
 }
+
+/** "2026-12-07T13:22:10-03:00" → "07/12/2026" */
+export function dataBrasileira(iso: string): string {
+	return dataCompleta.format(new Date(iso));
+}
+
+/** "2026-10-01" → "10/2026"; null/undefined → null. */
+export function mesAno(iso: string | null | undefined): string | null {
+	if (!iso) {
+		return null;
+	}
+	const [ano, mes] = iso.slice(0, 7).split("-");
+	return `${mes}/${ano}`;
+}
