@@ -1081,6 +1081,9 @@ export interface RegiaoRegularidadeProperties {
 	total_regulares?: number | null; // Regular + Atenção (mesma métrica do dashboard)
 	total_irregulares?: number | null;
 	taxa_regularidade?: number | null; // 0-100; null = sem dados
+	// True/False quando há recorte (turma) ativo: a região pertence ou não à
+	// turma; null/undefined sem recorte (sem destaque "fora da turma").
+	in_turma?: boolean | null;
 }
 
 export type RegiaoRegularidadeFeature = Feature<
@@ -1127,6 +1130,45 @@ export interface RegiaoDetalhesResponse {
 	/** Métrica do protocolo selecionado em TODAS as regiões (média geral, 3k). */
 	protocolo_geral: RegiaoRegularidadeResumo | null;
 	protocolos: RegiaoProtocoloMetrica[];
+}
+
+/**
+ * Turmas de acompanhamento (CompStat Social) — GET/POST/DELETE /api/v2/monitoring/turmas.
+ * Regiões sempre por `id`; `nome` é rótulo (resolvido pela geometria no read).
+ */
+export interface RegiaoTurma {
+	id: string;
+	nome: string;
+}
+
+export interface TurmaAcompanhamento {
+	id: number;
+	nome: string;
+	camada: CamadaTerritorial;
+	regioes: RegiaoTurma[];
+	/** Ids que não existem mais na camada atual (deriva territorial). */
+	regioes_ausentes: RegiaoTurma[];
+	grupos: string[];
+	status: string[];
+	/** Meses de ingresso ("YYYY-MM-DD"), opcional (vazio = todos). */
+	cohortes: string[];
+	created_by: string;
+	created_by_nome: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface TurmaListResponse {
+	turmas: TurmaAcompanhamento[];
+}
+
+export interface TurmaCreateRequest {
+	nome: string;
+	camada?: CamadaTerritorial;
+	regioes: RegiaoTurma[];
+	grupos?: string[];
+	status?: string[];
+	cohortes?: string[];
 }
 
 /**
