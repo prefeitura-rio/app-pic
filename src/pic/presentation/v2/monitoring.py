@@ -44,6 +44,8 @@ def _monitoring_filters(
     has_bolsa_familia: bool | None,
     camada: str | None,
     regiao: list[str] | None,
+    recorte_camada: str | None,
+    recorte_regiao: list[str] | None,
 ) -> MonitoringFilters:
     return MonitoringFilters(
         grupo=list(grupo) if grupo else None,
@@ -52,6 +54,8 @@ def _monitoring_filters(
         has_bolsa_familia=has_bolsa_familia,
         camada=camada,
         regiao=list(regiao) if regiao else None,
+        recorte_camada=recorte_camada,
+        recorte_regiao=list(recorte_regiao) if recorte_regiao else None,
     )
 
 
@@ -103,6 +107,21 @@ async def get_monitoring_series(
             "múltiplas regiões (OR na coluna)"
         ),
     ),
+    recorte_camada: str | None = Query(
+        None,
+        description=(
+            "Camada de ORIGEM de um recorte territorial (turma). Combinado com "
+            "recorte_regiao, restringe os participantes da série ao recorte — "
+            "a série passa a representar a turma (total ou focada em regiões)."
+        ),
+    ),
+    recorte_regiao: list[str] | None = Query(
+        None,
+        description=(
+            "Ids oficiais das regiões do recorte (turma) na camada de origem. "
+            "Repita o parâmetro para várias regiões."
+        ),
+    ),
     bypass_cache: bool = Query(False, description="Forcar refresh do cache"),
     use_case: GetMonitoringProtocolSeriesUseCase = Depends(
         get_monitoring_protocol_series_use_case
@@ -110,7 +129,14 @@ async def get_monitoring_series(
 ):
     endpoint_start = time.perf_counter()
     filters = _monitoring_filters(
-        grupo, cohortes, status, has_bolsa_familia, camada, regiao
+        grupo,
+        cohortes,
+        status,
+        has_bolsa_familia,
+        camada,
+        regiao,
+        recorte_camada,
+        recorte_regiao,
     )
     try:
         result = await use_case.execute(

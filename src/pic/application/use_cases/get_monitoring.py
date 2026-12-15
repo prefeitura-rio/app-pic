@@ -166,7 +166,9 @@ class GetMonitoringProtocolSeriesUseCase:
         com ``in`` (OR) na coluna da camada.
         """
         if not filters.camada or not filters.regiao:
-            return filters, True
+            # Sem seleção de regiões no mapa: resolve apenas o recorte (turma),
+            # se houver, e segue.
+            return await self._resolve_recorte(filters, user_token, user_id)
 
         if filters.camada not in CAMADAS_SUPORTADAS:
             raise ValueError(
@@ -198,8 +200,34 @@ class GetMonitoringProtocolSeriesUseCase:
         raw_by_key = {normalize(agg.regiao): agg.regiao for agg in aggregates}
         resolved = sorted({raw_by_key[key] for key in keys if key in raw_by_key})
         if not resolved:
+            return await self._resolve_recorte(filters, user_token, user_id, tem_dados=False)
+        filters = filters.model_copy(update={"regiao": resolved})
+
+        return await self._resolve_recorte(filters, user_token, user_id)
+
+    async def _resolve_recorte(
+        self,
+        filters: MonitoringFilters,
+        user_token: str | None,
+        user_id: str | None,
+        tem_dados: bool = True,
+    ) -> tuple[MonitoringFilters, bool]:
+        """Resolve o recorte da turma (ids oficiais → valores RAW) e devolve
+        ``tem_dados=False`` quando o recorte não tem nenhum participante (a
+        série fica vazia sem consultar a tabela semanal)."""
+        if not filters.recorte_camada or not filters.recorte_regiao:
+            return filters, tem_dados
+        if filters.recorte_camada not in CAMADAS_SUPORTADAS:
+            raise ValueError(
+                f"Camada {filters.recorte_camada!r} não suportada "
+                f"(esperado: {CAMADAS_SUPORTADAS})"
+            )
+        raw = await self._geo_repository.resolve_regiao_ids(
+            filters.recorte_camada, filters.recorte_regiao, user_token
+        )
+        if not raw:
             return filters, False
-        return filters.model_copy(update={"regiao": resolved}), True
+        return filters.model_copy(update={"recorte_regiao": raw}), tem_dados
 
     async def execute(
         self,

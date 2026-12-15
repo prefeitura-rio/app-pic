@@ -69,6 +69,10 @@ def _filters_payload(filters: MonitoringFilters) -> dict[str, Any]:
         "has_bolsa_familia": filters.has_bolsa_familia,
         "camada": filters.camada if filters.regiao else None,
         "regiao": sorted(filters.regiao) if filters.regiao else None,
+        "recorte_camada": filters.recorte_camada if filters.recorte_regiao else None,
+        "recorte_regiao": (
+            sorted(filters.recorte_regiao) if filters.recorte_regiao else None
+        ),
     }
 
 
@@ -109,6 +113,13 @@ def _apply_filters(query: Any, filters: MonitoringFilters) -> Any:
         if column is None:
             raise ValueError(f"Camada territorial desconhecida: {filters.camada!r}")
         query = query.in_(column, filters.regiao)
+    if filters.recorte_camada and filters.recorte_regiao:
+        recorte_column = CAMADA_COLUMN.get(filters.recorte_camada)
+        if recorte_column is None:
+            raise ValueError(
+                f"Camada territorial desconhecida: {filters.recorte_camada!r}"
+            )
+        query = query.in_(recorte_column, filters.recorte_regiao)
     return query
 
 
