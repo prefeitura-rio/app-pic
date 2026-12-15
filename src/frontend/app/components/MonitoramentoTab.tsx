@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	keepPreviousData,
 	useQuery,
@@ -14,19 +14,27 @@ import { Map as MapGL } from "react-map-gl/maplibre";
 import {
 	Activity,
 	ArrowDown,
-	Filter,
+	Crosshair,
 	Layers,
 	Loader2,
 	RefreshCw,
 	X,
 } from "lucide-react";
 import { apiService } from "@/app/services/api";
+import { toast } from "sonner";
 import { EvolucaoSemanal } from "@/app/components/monitoring/EvolucaoSemanal";
+import { TurmasSection } from "@/app/components/monitoring/TurmasSection";
+import { bboxFromFeatures } from "@/app/components/monitoring/turma-preset";
+import { useTurmas } from "@/app/components/monitoring/useTurmas";
 import { REGULARIDADE_SCALE, taxaToHex } from "@/app/components/monitoring/escala";
-import { LazyFilterMultiSelect, LazyFilterSelect } from "@/app/components/LazyFilterSelects";
+import {
+	LazyFilterMultiSelect,
+	LazyFilterSelect,
+} from "@/app/components/LazyFilterSelects";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card";
+import { Separator } from "@/app/components/ui/separator";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { VirtualizedSelect } from "@/app/components/ui/virtualized-select";
 import {
@@ -39,6 +47,7 @@ import type {
 	DashboardFilterValues,
 	RegiaoRegularidadeProperties,
 	RegiaoRegularidadeResponse,
+	TurmaAcompanhamento,
 } from "@/app/types";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -51,22 +60,27 @@ const INITIAL_VIEW_STATE = {
 };
 
 // Extensão da cidade do Rio (bbox das geometrias oficiais — todas as
-// camadas cobrem o município inteiro) e a versão com folga de ~2% usada
-// no maxBounds para travar pan/zoom dentro do desenho.
+// camadas cobrem o município inteiro). Usada para o enquadramento inicial,
+// para o "reset" ao sair da turma e como limite inferior de zoom.
 const CIDADE_BOUNDS: [[number, number], [number, number]] = [
 	[-43.7955, -23.0829],
 	[-43.0969, -22.746],
 ];
+
+// Limites de pan/zoom do mapa. São maiores que o bbox da cidade para caber
+// o enquadramento de turmas que incluem Paquetá (extremidade NE) — cuja
+// viewport larga (aspecto do container) estourava o limite anterior e o
+// clamp empurrava o centro para oeste.
 const CIDADE_MAX_BOUNDS: [[number, number], [number, number]] = [
-	[-43.81, -23.09],
-	[-43.08, -22.74],
+	[-43.98, -23.15],
+	[-42.80, -22.68],
 ];
 
 /**
- * Trava um view state dentro da área do desenho (CIDADE_MAX_BOUNDS).
+ * Trava um view state dentro do CIDADE_MAX_BOUNDS.
  * Pitch/bearing são 0 no app, então a view é um retângulo alinhado aos
  * eixos e o clamp é simples:
- * - zoom-out além do enquadramento → volta ao fit exato da cidade;
+ * - zoom-out além do enquadramento da cidade → volta ao fit da cidade;
  * - pan além da borda → desloca o centro de volta para dentro.
  * Sem el/medidas do container, devolve o estado sem alteração.
  */
@@ -98,7 +112,7 @@ function clampToCidade(
 
 	if (east - west > boundW || north - south > boundH) {
 		// Zoom-out além do limite: trava no enquadramento da cidade.
-		const fit = new WebMercatorViewport().fitBounds(CIDADE_MAX_BOUNDS, {
+		const fit = new WebMercatorViewport().fitBounds(CIDADE_BOUNDS, {
 			width,
 			height,
 			padding: 0,
@@ -130,6 +144,12 @@ function clampToCidade(
 // Cinza neutro (CSS "gray") para regiões sem dados — opaco.
 const SEM_DADOS_COLOR: [number, number, number, number] = [128, 128, 128, 255];
 
+// Cinza "Fora da turma" (#D4D4D8) — distinto do "Sem dados" (#808080).
+const FORA_DA_TURMA_COLOR: [number, number, number, number] = [212, 212, 216, 255];
+
+// Chave do sessionStorage com o id da turma ativa (sobrevive à troca de aba).
+const TURMA_ATIVA_KEY = "turma-ativa";
+
 const BORDER_COLOR: [number, number, number, number] = [15, 23, 42, 120];
 
 // Borda do HOVER (só a borda — o preenchimento continua na cor da escala):
@@ -146,6 +166,12 @@ const CAMADA_LABEL: Record<CamadaTerritorial, string> = {
 	cas: "CAS · Assistência Social",
 	cre: "CRE · Educação",
 	ap: "APs · Saúde",
+};
+
+const GRUPO_ROTULO: Record<string, string> = {
+	Criança: "Crianças",
+	Gestante: "Grávidas",
+	Puérpera: "Puérperas",
 };
 
 const CAMADA_DESCRICAO: Record<CamadaTerritorial, string> = {
@@ -268,6 +294,50 @@ export const MonitoramentoTab = () => {
 		[statuses, cohortes, grupos, hasBolsaFamilia],
 	);
 
+	// Turma ativa: id persistido no sessionStorage; objeto reidratado da lista.
+	const [turmaAtivaId, setTurmaAtivaId] = useState<number | null>(() => {
+		const saved =
+			typeof window !== "undefined"
+				? sessionStorage.getItem(TURMA_ATIVA_KEY)
+				: null;
+		return saved ? Number(saved) : null;
+	});
+	const { data: turmasData } = useTurmas();
+	const turmaAtiva = useMemo(() => {
+		if (turmaAtivaId == null) {
+			return null;
+		}
+		return turmasData?.turmas.find((t) => t.id === turmaAtivaId) ?? null;
+	}, [turmaAtivaId, turmasData]);
+
+	// Recorte territorial da turma ativa (camada de ORIGEM + ids das regiões).
+	// Repassado à regularidade e à série para restringir os participantes.
+	const recorteCamada = turmaAtiva ? turmaAtiva.camada : null;
+	const recorteRegiao = useMemo(() => {
+		if (!turmaAtiva) {
+			return [];
+		}
+		const ausentes = new Set(turmaAtiva.regioes_ausentes.map((r) => r.id));
+		return turmaAtiva.regioes
+			.filter((r) => !ausentes.has(r.id))
+			.map((r) => r.id);
+	}, [turmaAtiva]);
+
+	// Sinaliza que o mapa deve reenquadrar as regiões da turma quando os dados
+	// da camada exibida carregarem (aplicar turma ou trocar de camada).
+	const fitTurmaRef = useRef(false);
+	// Garante que a reaplicação na montagem rode uma única vez.
+	const aplicadaNaMontagemRef = useRef(false);
+
+	// Persistir o id da turma ativa (efeito sobre sistema externo: sessionStorage).
+	useEffect(() => {
+		if (turmaAtivaId == null) {
+			sessionStorage.removeItem(TURMA_ATIVA_KEY);
+		} else {
+			sessionStorage.setItem(TURMA_ATIVA_KEY, String(turmaAtivaId));
+		}
+	}, [turmaAtivaId]);
+
 	const { data, isFetching, isError, error } =
 		useQuery<RegiaoRegularidadeResponse>({
 			queryKey: [
@@ -279,6 +349,8 @@ export const MonitoramentoTab = () => {
 				hasBolsaFamilia,
 				protocoloId,
 				bypassCache,
+				recorteCamada,
+				recorteRegiao,
 			],
 			queryFn: ({ signal }) =>
 				apiService.getRegularidadePorCamada(
@@ -289,6 +361,9 @@ export const MonitoramentoTab = () => {
 						grupo: grupos.length > 0 ? grupos : undefined,
 						hasBolsaFamilia,
 						protocoloId: protocoloId || undefined,
+						recorteCamada: recorteCamada ?? undefined,
+						recorteRegiao:
+							recorteRegiao.length > 0 ? recorteRegiao : undefined,
 					},
 					bypassCache,
 					signal,
@@ -297,6 +372,26 @@ export const MonitoramentoTab = () => {
 			placeholderData: keepPreviousData, // loading não bloqueante na troca de camada/filtros
 			refetchOnWindowFocus: false,
 		});
+
+	// Chaves das regiões que pertencem à turma na camada EXIBIDA — o backend
+	// marca `in_turma` por feature (mesma camada: pelos ids; outra camada:
+	// pela presença de participantes do recorte). Substitui o cálculo local
+	// por ids e sustenta a visualização "a mesma turma em qualquer camada".
+	const turmaKeys = useMemo(() => {
+		if (!turmaAtiva || !data) {
+			return null;
+		}
+		const set = new Set<string>();
+		for (const f of data.features) {
+			if (f.properties.in_turma) {
+				const key = regiaoKey(f.properties);
+				if (key !== null) {
+					set.add(key);
+				}
+			}
+		}
+		return set;
+	}, [turmaAtiva, data]);
 
 	// Dados das regiões selecionadas, DERIVADOS da resposta atual: a seleção
 	// é limpa nos handlers de troca de camada/filtro, então a derivação só
@@ -347,8 +442,13 @@ export const MonitoramentoTab = () => {
 				data,
 				filled: true,
 				stroked: true,
-				getFillColor: (d) =>
-					taxaToColor(d.properties?.taxa_regularidade),
+				getFillColor: (d) => {
+					const key = regiaoKey(d.properties);
+					if (turmaKeys && (key === null || !turmaKeys.has(key))) {
+						return FORA_DA_TURMA_COLOR;
+					}
+					return taxaToColor(d.properties?.taxa_regularidade);
+				},
 				getLineColor: BORDER_COLOR,
 				getLineWidth: 1,
 				lineWidthUnits: "pixels",
@@ -395,7 +495,7 @@ export const MonitoramentoTab = () => {
 		}
 
 		return layers;
-	}, [data, selecaoKeys, hoverKey]);
+	}, [data, selecaoKeys, hoverKey, turmaKeys]);
 
 	/**
 	 * Clique no mapa: alterna a região clicada na seleção (multiselect);
@@ -437,6 +537,7 @@ export const MonitoramentoTab = () => {
 				: `${taxa.toFixed(1).replace(".", ",")}% regular`;
 		const key = regiaoKey(p);
 		const selecionada = key !== null && selecaoKeys.includes(key);
+		const foraDaTurma = turmaKeys !== null && (key === null || !turmaKeys.has(key));
 
 		return {
 			html: `
@@ -447,6 +548,11 @@ export const MonitoramentoTab = () => {
 					<span style="color: #60a5fa;">Regulares:</span> ${p.total_regulares ?? 0}<br/>
 					<span style="color: #60a5fa;">Irregulares:</span> ${p.total_irregulares ?? 0}<br/>
 					<span style="color: #4ade80; font-weight: 600;">${taxaLabel}</span><br/>
+					${
+						foraDaTurma
+							? `<span style="color: #d4d4d8;">Fora da turma</span><br/>`
+							: ""
+					}
 					${
 						selecionada
 							? `<span style="color: #fbbf24;">Selecionada — clique para remover</span>`
@@ -461,7 +567,7 @@ export const MonitoramentoTab = () => {
 				boxShadow: "0 4px 6px rgba(0, 0, 0, 0.3)",
 			},
 		};
-	}, [selecaoKeys]);
+	}, [selecaoKeys, turmaKeys]);
 
 	const queryClient = useQueryClient();
 
@@ -509,14 +615,14 @@ export const MonitoramentoTab = () => {
 		[],
 	);
 
-	const clearFilters = () => {
+	const clearFilters = useCallback(() => {
 		setStatuses([]);
 		setCohortes([]);
 		setGrupos([]);
 		setHasBolsaFamilia(undefined);
 		setProtocoloId("");
 		setSelecaoKeys([]);
-	};
+	}, []);
 
 	const meta = data?.meta;
 	const camadaLabel = CAMADA_LABEL[camada];
@@ -546,48 +652,153 @@ export const MonitoramentoTab = () => {
 		});
 	}, []);
 
+	// Enquadra o mapa nas regiões da turma aplicada (bbox das features).
+	// Retorna false quando ainda não há features da camada (tenta de novo quando
+	// `data` mudar).
+	const fitRegioes = useCallback(
+		(keys: string[]): boolean => {
+			const el = mapContainerRef.current;
+			if (!el) {
+				return false;
+			}
+			const { width, height } = el.getBoundingClientRect();
+			if (width === 0 || height === 0) {
+				return false;
+			}
+			const bbox = bboxFromFeatures(data?.features ?? [], keys);
+			if (!bbox) {
+				return false;
+			}
+			const view = new WebMercatorViewport().fitBounds(bbox, {
+				width,
+				height,
+				padding: 32,
+				maxZoom: 14,
+			});
+			// Enquadramento programático também respeita os limites do desenho
+			// (mesma regra do gesto manual), sem zoom exagerado em região única.
+			setViewState(
+				clampToCidade(
+					{
+						longitude: view.longitude,
+						latitude: view.latitude,
+						zoom: view.zoom,
+						pitch: 0,
+						bearing: 0,
+					},
+					el,
+				),
+			);
+			return true;
+		},
+		[data],
+	);
+
+	// Refit quando os dados da camada exibida carregarem (aplicar turma ou
+	// trocar de camada): enquadra as regiões da turma NA camada atual.
+	useEffect(() => {
+		if (!fitTurmaRef.current) {
+			return;
+		}
+		if (!turmaAtiva) {
+			fitTurmaRef.current = false;
+			return;
+		}
+		// keepPreviousData mantém os dados da camada anterior — só enquadra
+		// quando a resposta já é da camada exibida.
+		if (data?.meta?.camada !== camada) {
+			return;
+		}
+		// Mesma camada da turma → ids persistidos; outra camada → features
+		// marcadas `in_turma` pelo backend.
+		const keys =
+			turmaAtiva.camada === camada
+				? recorteRegiao
+				: (data?.features ?? [])
+						.filter((f) => f.properties.in_turma)
+						.map((f) => regiaoKey(f.properties))
+						.filter((k): k is string => k !== null);
+		if (keys.length === 0) {
+			// Nenhuma região da turma nesta camada → enquadra a cidade.
+			fitTurmaRef.current = false;
+			fitCamada();
+			return;
+		}
+		if (fitRegioes(keys)) {
+			fitTurmaRef.current = false;
+		}
+		// Se ainda não há features (bbox nulo), mantém o flag: re-tenta
+		// quando `data` mudar.
+	}, [data, turmaAtiva, camada, recorteRegiao, fitRegioes, fitCamada]);
+
+	// Aplica a turma numa passada: define camada e filtros, SEM pré-selecionar
+	// regiões (visão da turma inteira). O clique no mapa passa a refinar a
+	// evolução dentro da turma.
+	const aplicarTurma = useCallback(
+		(t: TurmaAcompanhamento) => {
+			setCamada(t.camada);
+			setStatuses(ordenarFiltros(t.status));
+			setGrupos(ordenarFiltros(t.grupos));
+			// A turma guarda os meses exatos (lista) — sem expansão de intervalo.
+			setCohortes(ordenarFiltros(t.cohortes));
+			// A turma não define Bolsa Família → volta para "todos".
+			setHasBolsaFamilia(undefined);
+			// Nem protocolo: a turma mostra a regularidade geral.
+			setProtocoloId("");
+			setSelecaoKeys([]);
+			setTurmaAtivaId(t.id);
+			if (t.regioes_ausentes.length > 0) {
+				toast.warning(
+					`${t.regioes_ausentes.length} região(ões) desta turma não existem mais na camada atual`,
+					{ id: "turma-deriva" },
+				);
+			}
+			fitTurmaRef.current = true;
+		},
+		[],
+	);
+
+	// Reaplica a turma ativa ao remontar (troca de aba): restaura camada,
+	// filtros e seleção a partir do id persistido no sessionStorage.
+	useEffect(() => {
+		if (turmaAtiva && !aplicadaNaMontagemRef.current) {
+			aplicadaNaMontagemRef.current = true;
+			aplicarTurma(turmaAtiva);
+		}
+	}, [turmaAtiva, aplicarTurma]);
+
+	// Desseleciona a turma: limpa os filtros (que espelhavam a turma), a
+	// seleção do mapa e reenquadra a cidade — "reset" ao sair da turma.
+	const limparTurma = useCallback(() => {
+		setTurmaAtivaId(null);
+		clearFilters();
+		fitTurmaRef.current = false;
+		fitCamada();
+	}, [clearFilters, fitCamada]);
+
 	return (
 		<div className="space-y-4">
-			{/* Camada Territorial — separada dos filtros */}
-			<Card className="border-2">
-				<CardHeader className="pb-3">
-					<CardTitle className="text-2xl font-bold flex items-center gap-2">
-						<Layers className="h-6 w-6" />
-						Camada Territorial
-					</CardTitle>
-				</CardHeader>
-				<CardContent className="pt-0 space-y-3">
-					<Tabs
-						value={camada}
-						onValueChange={(value) => {
-							// Trocar de camada limpa a seleção (ids podem colidir
-							// entre camadas, ex.: id_bairro vs id_ra) e reenquadra
-							// o mapa na extensão da cidade.
-							setCamada(value as CamadaTerritorial);
-							setSelecaoKeys([]);
-							fitCamada();
-						}}
-					>
-						<TabsList>
-							<TabsTrigger value="bairro">Bairros</TabsTrigger>
-							<TabsTrigger value="ra">Regiões Administrativas</TabsTrigger>
-							<TabsTrigger value="cas">CAS · Assistência Social</TabsTrigger>
-							<TabsTrigger value="cre">CRE · Educação</TabsTrigger>
-							<TabsTrigger value="ap">APs · Saúde</TabsTrigger>
-						</TabsList>
-					</Tabs>
-					<p className="text-xs text-muted-foreground">
-						{CAMADA_DESCRICAO[camada]}
-					</p>
-				</CardContent>
-			</Card>
+			{/* Turmas de acompanhamento — preset persistido do recorte */}
+			<TurmasSection
+				turmaAtivaId={turmaAtivaId}
+				onVerNoMapa={aplicarTurma}
+				onTurmaExcluida={(id) => {
+					if (turmaAtivaId === id) {
+						// Turma ativa excluída → limpa os filtros e volta ao
+						// enquadramento da cidade.
+						clearFilters();
+						fitCamada();
+					}
+					setTurmaAtivaId((prev) => (prev === id ? null : prev));
+				}}
+			/>
 
-			{/* Filtros — mesmo padrão visual/comportamental da Visão Geral */}
+			{/* Camada Territorial + Filtros — um único bloco */}
 			<Card className="relative border-2">
 				<CardHeader className="pb-4 flex flex-row items-center justify-between">
 					<CardTitle className="text-2xl font-bold flex items-center gap-2">
-						<Filter className="h-6 w-6" />
-						Filtros
+						<Layers className="h-6 w-6" />
+						Camada Territorial e Filtros
 					</CardTitle>
 					<div className="flex gap-2">
 						<Button
@@ -595,7 +806,7 @@ export const MonitoramentoTab = () => {
 							size="sm"
 							onClick={clearFilters}
 							className="h-8 text-xs"
-							disabled={isFetching}
+							disabled={isFetching || !!turmaAtiva}
 						>
 							<X className="h-3 w-3 mr-1" />
 							Limpar Filtros
@@ -614,77 +825,125 @@ export const MonitoramentoTab = () => {
 						</Button>
 					</div>
 				</CardHeader>
-				<CardContent className="pt-0 space-y-4">
-					{/* Filtros Principais — mesmos componentes da Visão Geral */}
-					<div className="space-y-1.5">
+				<CardContent className="pt-0 space-y-5">
+					{/* Camada Territorial */}
+					<div className="space-y-3">
 						<div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-							Filtros Principais
+							Camada Territorial
 						</div>
-						<div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-							<LazyFilterMultiSelect
-								field="status_list"
-								filters={lazyFilters}
-								value={statuses}
-								onSelect={aoMudarMultiselect(setStatuses)}
-								disabled={isFetching}
-								placeholder="Status"
-								defaultLabel="Todos os Status"
-							/>
-
-							<LazyFilterMultiSelect
-								field="cohorts"
-								filters={lazyFilters}
-								value={cohortes}
-								onSelect={aoMudarMultiselect(setCohortes)}
-								disabled={isFetching}
-								placeholder="Meses de Ingresso"
-								defaultLabel="Todos os Meses de Ingresso"
-							/>
-
-							<LazyFilterMultiSelect
-								field="grupos"
-								filters={lazyFilters}
-								value={grupos}
-								onSelect={aoMudarMultiselect(setGrupos)}
-								disabled={isFetching}
-								placeholder="Grupos"
-								defaultLabel="Todos os Grupos"
-							/>
-
-							<LazyFilterSelect
-								field="bolsa_familia"
-								filters={lazyFilters}
-								value={
-									hasBolsaFamilia !== undefined
-										? String(hasBolsaFamilia)
-										: "todas"
+						<Tabs
+							value={camada}
+							onValueChange={(value) => {
+								// Trocar de camada limpa a seleção (ids podem colidir
+								// entre camadas, ex.: id_bairro vs id_ra). Com turma
+								// ativa, a troca vira "visualizar a mesma turma em
+								// outra camada": reenquadra as regiões da turma; sem
+								// turma, reenquadra a cidade.
+								setCamada(value as CamadaTerritorial);
+								setSelecaoKeys([]);
+								if (turmaAtiva) {
+									fitTurmaRef.current = true;
+								} else {
+									fitCamada();
 								}
-								onSelect={(v) => {
-									setSelecaoKeys([]);
-									setHasBolsaFamilia(
-										v === "todas" ? undefined : v === "true",
-									);
-								}}
-								disabled={isFetching}
-								placeholder="Todos Bolsa Família"
-								defaultLabel="Todos Bolsa Família"
-							/>
+							}}
+						>
+							<TabsList>
+								<TabsTrigger value="bairro">Bairros</TabsTrigger>
+								<TabsTrigger value="ra">Regiões Administrativas</TabsTrigger>
+								<TabsTrigger value="cas">CAS · Assistência Social</TabsTrigger>
+								<TabsTrigger value="cre">CRE · Educação</TabsTrigger>
+								<TabsTrigger value="ap">APs · Saúde</TabsTrigger>
+							</TabsList>
+						</Tabs>
+						<p className="text-xs text-muted-foreground">
+							{CAMADA_DESCRICAO[camada]}
+						</p>
+					</div>
 
-							<VirtualizedSelect
-								options={(protocolosData?.protocolos ?? []).map((p) => ({
-									id: p.protocolo_id,
-									label: `${p.protocolo_secretaria} — ${p.protocolo_descricao}`,
-								}))}
-								value={protocoloId || "todos"}
-								onSelect={(value) => {
-									setSelecaoKeys([]);
-									setProtocoloId(value === "todos" ? "" : value);
-								}}
-								disabled={isFetching}
-								placeholder="Protocolo"
-								defaultLabel="Regularidade geral"
-								loading={protocolosFetching}
-							/>
+					<Separator />
+
+					{/* Filtros — mesmo padrão visual/comportamental da Visão Geral */}
+					<div className="space-y-4">
+						{turmaAtiva && (
+							<div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+								Filtros definidos pela turma{" "}
+								<strong className="text-foreground">{turmaAtiva.nome}</strong>.
+								Você pode alternar o Protocolo (ou Regularidade geral);
+								desselecione a turma no mapa para editar os demais.
+							</div>
+						)}
+						{/* Filtros Principais — mesmos componentes da Visão Geral */}
+						<div className="space-y-1.5">
+							<div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+								Filtros Principais
+							</div>
+							<div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+								<LazyFilterMultiSelect
+									field="status_list"
+									filters={lazyFilters}
+									value={statuses}
+									onSelect={aoMudarMultiselect(setStatuses)}
+									disabled={isFetching || !!turmaAtiva}
+									placeholder="Status"
+									defaultLabel="Todos os Status"
+								/>
+
+								<LazyFilterMultiSelect
+									field="cohorts"
+									filters={lazyFilters}
+									value={cohortes}
+									onSelect={aoMudarMultiselect(setCohortes)}
+									disabled={isFetching || !!turmaAtiva}
+									placeholder="Meses de Ingresso"
+									defaultLabel="Todos os Meses de Ingresso"
+								/>
+
+								<LazyFilterMultiSelect
+									field="grupos"
+									filters={lazyFilters}
+									value={grupos}
+									onSelect={aoMudarMultiselect(setGrupos)}
+									disabled={isFetching || !!turmaAtiva}
+									placeholder="Grupos"
+									defaultLabel="Todos os Grupos"
+								/>
+
+								<LazyFilterSelect
+									field="bolsa_familia"
+									filters={lazyFilters}
+									value={
+										hasBolsaFamilia !== undefined
+											? String(hasBolsaFamilia)
+											: "todas"
+									}
+									onSelect={(v) => {
+										setSelecaoKeys([]);
+										setHasBolsaFamilia(
+											v === "todas" ? undefined : v === "true",
+										);
+									}}
+									disabled={isFetching || !!turmaAtiva}
+									placeholder="Todos Bolsa Família"
+									defaultLabel="Todos Bolsa Família"
+								/>
+
+								<VirtualizedSelect
+									options={(protocolosData?.protocolos ?? []).map((p) => ({
+										id: p.protocolo_id,
+										label: `${p.protocolo_secretaria} — ${p.protocolo_descricao}`,
+									}))}
+									value={protocoloId || "todos"}
+									onSelect={(value) => {
+										setSelecaoKeys([]);
+										setProtocoloId(value === "todos" ? "" : value);
+									}}
+									disabled={isFetching}
+									placeholder="Protocolo"
+									defaultLabel="Regularidade geral"
+									loading={protocolosFetching}
+								/>
+							</div>
 						</div>
 					</div>
 				</CardContent>
@@ -728,8 +987,30 @@ export const MonitoramentoTab = () => {
 						<CardHeader className="pb-2">
 							<CardTitle className="flex items-center gap-2">
 								<Activity className="h-5 w-5 text-primary" />
-								Monitoramento de {CAMADA_LABEL[camada]} — Regularidade
+								{turmaAtiva
+									? "Monitoramento - Turmas de acompanhamento"
+									: `Monitoramento de ${CAMADA_LABEL[camada]} — Regularidade`}
 							</CardTitle>
+							{turmaAtiva && (
+								<div className="flex flex-wrap items-center gap-2">
+									<Badge variant="secondary" className="gap-1 pr-1">
+										{turmaAtiva.nome} •{" "}
+										{turmaAtiva.grupos.length > 0
+											? turmaAtiva.grupos
+													.map((g) => GRUPO_ROTULO[g] ?? g)
+													.join(", ")
+											: "Todos"}
+										<button
+											type="button"
+											onClick={limparTurma}
+											aria-label="Desselecionar turma"
+											className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+										>
+											<X className="h-3 w-3" />
+										</button>
+									</Badge>
+								</div>
+							)}
 							<p className="text-sm text-muted-foreground">
 								{protocoloId
 									? "Regularidade do protocolo selecionado por região (substitui a regularidade geral)."
@@ -751,9 +1032,7 @@ export const MonitoramentoTab = () => {
 									// Este app usa apenas MapView (sem views customizadas),
 									// então o viewState recebido é sempre MapViewState.
 									// O clamp trava pan/zoom dentro da área do desenho
-									// ANTES do setState — desenho e fundo param juntos
-									// (o maxBounds do MapLibre sozinho divergia: o
-									// basemap travava e os polígonos seguiam o gesto).
+									// ANTES do setState — desenho e fundo param juntos.
 									onViewStateChange={(params) =>
 										setViewState(
 											clampToCidade(
@@ -801,6 +1080,15 @@ export const MonitoramentoTab = () => {
 									/>
 									<span>Sem dados</span>
 								</div>
+								{turmaAtiva && (
+									<div className="flex items-center gap-2">
+										<span
+											className="inline-block h-3 w-3 rounded-sm"
+											style={{ background: "#D4D4D8" }}
+										/>
+										<span>Fora da turma</span>
+									</div>
+								)}
 							</div>
 
 							{/* Seleção de regiões (multiselect) — chips removíveis */}
@@ -837,6 +1125,15 @@ export const MonitoramentoTab = () => {
 										onClick={() => setSelecaoKeys([])}
 									>
 										Limpar
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										className="h-6 text-xs text-muted-foreground"
+										onClick={() => fitRegioes(selecaoKeys)}
+									>
+										<Crosshair className="mr-1 h-3 w-3" />
+										Focar seleção
 									</Button>
 								</div>
 							)}
@@ -884,6 +1181,8 @@ export const MonitoramentoTab = () => {
 							protocoloId={protocoloId}
 							onClearProtocolo={handleClearProtocolo}
 							bypassCache={bypassCache}
+							recorteCamada={recorteCamada}
+							recorteRegiao={recorteRegiao}
 						/>
 					</div>
 				</>
