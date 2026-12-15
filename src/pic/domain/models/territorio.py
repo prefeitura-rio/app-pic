@@ -70,3 +70,14 @@ NORMALIZERS: dict[str, Callable[[str | None], str]] = {
     "cre": normalize_codigo,
     "ap": normalize_codigo,
 }
+
+# Fonte de geometria por camada. `id_field` é o campo que alimenta
+# `properties.id` do GeoJSON de regularidade (e a chave persistida nas
+# turmas); `nome_field` é o rótulo exibido/resolvido.
+GEOMETRIA_SOURCES: dict[str, dict[str, str]] = {
+    "bairro": {"id_field": "id_bairro", "nome_field": "nome"},
+    "ra": {"id_field": "id_regiao_administrativa", "nome_field": "nome"},
+    "cas": {"id_field": "cas", "nome_field": "cas_label"},
+    "cre": {"id_field": "codigo", "nome_field": "nome"},
+    "ap": {"id_field": "COD_AP_SMS", "nome_field": "COD_AP_SMS"},
+}

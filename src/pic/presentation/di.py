@@ -17,6 +17,7 @@ from src.pic.application.ports.monitoring_repository import IMonitoringRepositor
 from src.pic.application.ports.participant_repository import (
     ParticipantRepository,
 )
+from src.pic.application.ports.turma_repository import ITurmaRepository
 from src.pic.application.use_cases.admin.batch import (
     BatchImportUsersUseCase,
     BatchUpdatePermissionsUseCase,
@@ -73,6 +74,11 @@ from src.pic.application.use_cases.get_regularidade_por_camada import (
     GetRegularidadePorCamadaUseCase,
 )
 from src.pic.application.use_cases.list_participants import ListParticipantsUseCase
+from src.pic.application.use_cases.turmas import (
+    CreateTurmaUseCase,
+    DeleteTurmaUseCase,
+    ListTurmasUseCase,
+)
 from src.pic.infrastructure.export.file_parser import UserImportFileParser
 from src.pic.infrastructure.postgrest_client.client import get_postgrest_client
 from src.pic.infrastructure.redis_client import get_redis_client
@@ -106,6 +112,7 @@ from src.pic.infrastructure.repositories.postgrest_monitoring_repository import 
 from src.pic.infrastructure.repositories.postgrest_participant_repository import (
     PostgrestParticipantRepository,
 )
+from src.pic.infrastructure.repositories.turma_repository import TurmaRepository
 
 
 async def get_participant_read_repo() -> ParticipantRepository:
@@ -349,3 +356,23 @@ async def get_batch_import_users_use_case() -> BatchImportUsersUseCase:
 
 async def get_batch_update_permissions_use_case() -> BatchUpdatePermissionsUseCase:
     return BatchUpdatePermissionsUseCase(repository=await get_admin_repo())
+
+
+def get_turma_repo() -> ITurmaRepository:
+    """Repositório local das turmas (Postgres da aplicação, sem data-proxy)."""
+    return TurmaRepository()
+
+
+async def get_list_turmas_use_case() -> ListTurmasUseCase:
+    return ListTurmasUseCase(repository=get_turma_repo())
+
+
+async def get_create_turma_use_case() -> CreateTurmaUseCase:
+    return CreateTurmaUseCase(
+        repository=get_turma_repo(),
+        filter_options=await get_filter_options_use_case(),
+    )
+
+
+async def get_delete_turma_use_case() -> DeleteTurmaUseCase:
+    return DeleteTurmaUseCase(repository=get_turma_repo())
