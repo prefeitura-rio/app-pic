@@ -103,6 +103,9 @@ class RegiaoRegularidadeProperties(BaseModel):
     total_regulares: int | None = None
     total_irregulares: int | None = None
     taxa_regularidade: float | None = None
+    # True/False quando há recorte (turma) ativo: a região pertence ou não à
+    # turma; None sem recorte (sem destaque "fora da turma").
+    in_turma: bool | None = None
 
 
 class RegiaoRegularidadeFeature(BaseModel):

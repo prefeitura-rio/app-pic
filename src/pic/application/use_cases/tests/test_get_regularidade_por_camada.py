@@ -149,6 +149,8 @@ async def test_bairro_merge_com_taxa_e_meta():
         protocolo_id=None,
         grupo=None,
         has_bolsa_familia=None,
+        recorte_camada=None,
+        recorte_regiao=None,
     )
 
 
@@ -180,6 +182,8 @@ async def test_filtros_forwarded_ao_repositorio():
         protocolo_id="sms_vacinacao_pentavalente",
         grupo=["Criança", "Gestante"],
         has_bolsa_familia=True,
+        recorte_camada=None,
+        recorte_regiao=None,
     )
 
 
@@ -305,3 +309,91 @@ async def test_ap_merge_por_digitos():
     assert props["nome"] == "AP 3.1"
     assert props["taxa_regularidade"] == 50.0
     assert output.meta["regioes_com_dados"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Recorte territorial (turma) — in_turma e meta
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_recorte_mesma_camada_marca_in_turma_por_id():
+    use_case, fake_repo = _make_use_case([_agg("Vargem Grande", 327, 407)])
+    fake_repo.resolve_regiao_ids = AsyncMock(
+        return_value=["Vargem Grande", "Botafogo"]
+    )
+    bairros = [
+        _feature_bairro("Vargem Grande", "131"),
+        _feature_bairro("Botafogo", "4"),
+        _feature_bairro("Centro", "5"),
+    ]
+
+    with patch(
+        "src.pic.application.use_cases.get_regularidade_por_camada."
+        "fetch_geometria_estatica",
+        new=MagicMock(return_value=bairros),
+    ):
+        output = await use_case.execute(
+            camada="bairro",
+            recorte_camada="bairro",
+            recorte_regiao=["131", "4"],
+        )
+
+    por_nome = {f["properties"]["nome"]: f["properties"] for f in output.features}
+    assert por_nome["Vargem Grande"]["in_turma"] is True
+    assert por_nome["Vargem Grande"]["taxa_regularidade"] is not None
+    # Em turma, mas sem participantes no recorte → "sem dados" dentro da turma.
+    assert por_nome["Botafogo"]["in_turma"] is True
+    assert por_nome["Botafogo"]["taxa_regularidade"] is None
+    assert por_nome["Centro"]["in_turma"] is False
+
+    assert output.meta["total_regioes"] == 2
+    assert output.meta["regioes_com_dados"] == 1
+    assert output.meta["regioes_sem_dados"] == 1
+    fake_repo.fetch_regularidade_por_camada.assert_awaited_once()
+    kwargs = fake_repo.fetch_regularidade_por_camada.await_args.kwargs
+    assert kwargs["recorte_camada"] == "bairro"
+    assert kwargs["recorte_regiao"] == ["Vargem Grande", "Botafogo"]
+
+
+@pytest.mark.asyncio
+async def test_recorte_outra_camada_in_turma_por_agregado():
+    use_case, fake_repo = _make_use_case([_agg("Vargem Grande", 100, 50)])
+    fake_repo.resolve_regiao_ids = AsyncMock(return_value=["3ª Rio Comprido"])
+    bairros = [
+        _feature_bairro("Vargem Grande", "131"),
+        _feature_bairro("Botafogo", "4"),
+    ]
+
+    with patch(
+        "src.pic.application.use_cases.get_regularidade_por_camada."
+        "fetch_geometria_estatica",
+        new=MagicMock(return_value=bairros),
+    ):
+        output = await use_case.execute(
+            camada="bairro",
+            recorte_camada="ra",
+            recorte_regiao=["3"],
+        )
+
+    por_nome = {f["properties"]["nome"]: f["properties"] for f in output.features}
+    # Somente Vargem Grande devolveu agregado (participantes da turma).
+    assert por_nome["Vargem Grande"]["in_turma"] is True
+    assert por_nome["Botafogo"]["in_turma"] is False
+    assert output.meta["total_regioes"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sem_recorte_in_turma_nulo():
+    use_case, _ = _make_use_case([_agg("Vargem Grande", 10, 5)])
+    bairros = [_feature_bairro("Vargem Grande", "131")]
+
+    with patch(
+        "src.pic.application.use_cases.get_regularidade_por_camada."
+        "fetch_geometria_estatica",
+        new=MagicMock(return_value=bairros),
+    ):
+        output = await use_case.execute(camada="bairro")
+
+    assert output.features[0]["properties"]["in_turma"] is None
+    assert output.meta["total_regioes"] == 1

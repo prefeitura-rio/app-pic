@@ -32,6 +32,8 @@ class IGeospatialRepository(ABC):
         protocolo_id: str | None = None,
         grupo: list[str] | None = None,
         has_bolsa_familia: bool | None = None,
+        recorte_camada: str | None = None,
+        recorte_regiao: list[str] | None = None,
     ) -> list[CamadaRegularidadeAggregate]:
         """Regularidade agregada por região da camada (RLS aplicada pelo PostgREST).
 
@@ -48,6 +50,27 @@ class IGeospatialRepository(ABC):
           ``pic_grupo=in.(...)``
         - ``has_bolsa_familia``: ``True``/``False`` →
           ``has_bolsa_familia=eq.true|false``
+
+        ``recorte_camada`` + ``recorte_regiao`` (valores RAW da coluna da
+        camada de origem) restringem os participantes ANTES do ``GROUP BY``
+        da ``camada`` — o recorte de uma turma visto em qualquer camada
+        exibida. ``recorte_regiao`` vazio é tratado como "sem recorte".
+        """
+
+    @abstractmethod
+    async def resolve_regiao_ids(
+        self,
+        camada: str,
+        ids: list[str],
+        user_token: str | None = None,
+        bypass_cache: bool = False,
+    ) -> list[str]:
+        """Ids oficiais da camada → valores RAW da coluna no consolidado.
+
+        Resolve pelos GeoJSONs estáticos (id → nome oficial) e pelo
+        vocabulário distinto da coluna no consolidado (mesma normalização do
+        join do mapa). Ids sem correspondência RAW (região sem participantes
+        no consolidado) são omitidos — contribuem zero para o recorte.
         """
 
     @abstractmethod
