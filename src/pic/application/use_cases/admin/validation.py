@@ -7,9 +7,7 @@ from src.utils.log import logger
 
 def require_admin(permissions: UserPermissions):
     if not permissions.is_admin and not permissions.is_super_admin:
-        raise ForbiddenError(
-            "Acesso negado: apenas admins podem gerenciar usuarios"
-        )
+        raise ForbiddenError("Acesso negado: apenas admins podem gerenciar usuarios")
 
 
 def _sanitize_cpf(cpf_raw: str) -> str:
@@ -31,7 +29,9 @@ def _validate_cpf(cpf: str) -> str | None:
     return None
 
 
-def _filter_manageable_users(df: pl.DataFrame, admin_permissions: UserPermissions) -> pl.DataFrame:
+def _filter_manageable_users(
+    df: pl.DataFrame, admin_permissions: UserPermissions
+) -> pl.DataFrame:
     if df.is_empty():
         return df
 
@@ -40,15 +40,17 @@ def _filter_manageable_users(df: pl.DataFrame, admin_permissions: UserPermission
     logger.info(f"  - is_admin: {admin_permissions.is_admin}")
     logger.info(f"  - secretarias_acesso: {admin_permissions.secretarias_acesso}")
 
-    has_any_ids = any([
-        admin_permissions.id_cras_list,
-        admin_permissions.id_escola_list,
-        admin_permissions.id_cre_list,
-        admin_permissions.id_ap_list,
-        admin_permissions.id_cas_list,
-        admin_permissions.id_clinica_familia_list,
-        admin_permissions.id_equipe_familia_list,
-    ])
+    has_any_ids = any(
+        [
+            admin_permissions.id_cras_list,
+            admin_permissions.id_escola_list,
+            admin_permissions.id_cre_list,
+            admin_permissions.id_ap_list,
+            admin_permissions.id_cas_list,
+            admin_permissions.id_clinica_familia_list,
+            admin_permissions.id_equipe_familia_list,
+        ]
+    )
 
     if not has_any_ids:
         logger.warning("Admin nao possui nenhum ID - nao pode gerenciar usuarios")
@@ -76,7 +78,9 @@ def _filter_manageable_users(df: pl.DataFrame, admin_permissions: UserPermission
         "id_cre": set(admin_permissions.get_filter_ids("id_cre")),
         "id_ap": set(admin_permissions.get_filter_ids("id_ap")),
         "id_cas": set(admin_permissions.get_filter_ids("id_cas")),
-        "id_clinica_familia": set(admin_permissions.get_filter_ids("id_clinica_familia")),
+        "id_clinica_familia": set(
+            admin_permissions.get_filter_ids("id_clinica_familia")
+        ),
         "id_equipe_familia": set(admin_permissions.get_filter_ids("id_equipe_familia")),
     }
 
@@ -85,14 +89,21 @@ def _filter_manageable_users(df: pl.DataFrame, admin_permissions: UserPermission
         is_manageable = True
 
         for id_type in [
-            "id_cras", "id_escola", "id_cre", "id_ap", "id_cas",
-            "id_clinica_familia", "id_equipe_familia",
+            "id_cras",
+            "id_escola",
+            "id_cre",
+            "id_ap",
+            "id_cas",
+            "id_clinica_familia",
+            "id_equipe_familia",
         ]:
             list_key = f"{id_type}_list"
             user_id_list = row.get(list_key)
             admin_ids = admin_id_sets[id_type]
 
-            if user_id_list is None or (isinstance(user_id_list, list) and len(user_id_list) == 0):
+            if user_id_list is None or (
+                isinstance(user_id_list, list) and len(user_id_list) == 0
+            ):
                 continue
 
             user_ids = set()
@@ -112,7 +123,9 @@ def _filter_manageable_users(df: pl.DataFrame, admin_permissions: UserPermission
             manageable_cpfs.append(row["cpf"])
 
     df_filtered = df_non_super_admin.filter(pl.col("cpf").is_in(manageable_cpfs))
-    logger.info(f"Admin segmentado - Usuarios gerenciáveis: {len(df)} -> {len(df_filtered)}")
+    logger.info(
+        f"Admin segmentado - Usuarios gerenciáveis: {len(df)} -> {len(df_filtered)}"
+    )
     return df_filtered
 
 
@@ -134,9 +147,12 @@ def validate_equipment_secretaria_consistency(
         allowed.update(SECRETARIA_EQUIPMENT.get(secretaria, []))
 
     equipment_names = {
-        "id_cre_list": "CRE", "id_escola_list": "Escolas",
-        "id_ap_list": "AP", "id_clinica_familia_list": "Clinicas",
-        "id_cas_list": "CAS", "id_cras_list": "CRAS",
+        "id_cre_list": "CRE",
+        "id_escola_list": "Escolas",
+        "id_ap_list": "AP",
+        "id_clinica_familia_list": "Clinicas",
+        "id_cas_list": "CAS",
+        "id_cras_list": "CRAS",
     }
 
     for id_type, id_list in target_ids.items():
@@ -186,15 +202,17 @@ def validate_segmented_admin_can_manage(
     if admin_permissions.is_super_admin:
         return
 
-    has_any_ids = any([
-        admin_permissions.id_cras_list,
-        admin_permissions.id_escola_list,
-        admin_permissions.id_cre_list,
-        admin_permissions.id_ap_list,
-        admin_permissions.id_cas_list,
-        admin_permissions.id_clinica_familia_list,
-        admin_permissions.id_equipe_familia_list,
-    ])
+    has_any_ids = any(
+        [
+            admin_permissions.id_cras_list,
+            admin_permissions.id_escola_list,
+            admin_permissions.id_cre_list,
+            admin_permissions.id_ap_list,
+            admin_permissions.id_cas_list,
+            admin_permissions.id_clinica_familia_list,
+            admin_permissions.id_equipe_familia_list,
+        ]
+    )
 
     if not has_any_ids and target_ids:
         raise ForbiddenError(
@@ -202,8 +220,13 @@ def validate_segmented_admin_can_manage(
         )
 
     for id_type in [
-        "id_cras", "id_escola", "id_cre", "id_ap", "id_cas",
-        "id_clinica_familia", "id_equipe_familia",
+        "id_cras",
+        "id_escola",
+        "id_cre",
+        "id_ap",
+        "id_cas",
+        "id_clinica_familia",
+        "id_equipe_familia",
     ]:
         list_key = f"{id_type}_list"
         target_list = target_ids.get(list_key)

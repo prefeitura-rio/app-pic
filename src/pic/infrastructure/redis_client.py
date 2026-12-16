@@ -65,7 +65,9 @@ async def get_redis_client() -> Any | None:
                 await _redis_client.ping()
                 logger.info("[redis] async Redis client initialised")
             except Exception as exc:
-                logger.warning(f"[redis] could not connect to Redis ({exc}); cache disabled")
+                logger.warning(
+                    f"[redis] could not connect to Redis ({exc}); cache disabled"
+                )
                 _redis_client = None
 
     return _redis_client

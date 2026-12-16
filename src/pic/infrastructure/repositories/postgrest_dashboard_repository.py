@@ -119,11 +119,7 @@ def _busca_ativa_cutoff(today: date | None = None) -> str:
     ``2025-11-01`` (nov/2025 … out/2026).
     """
     today = today or date.today()
-    total_months = (
-        today.year * 12
-        + (today.month - 1)
-        - (BUSCA_ATIVA_JANELA_MESES - 1)
-    )
+    total_months = today.year * 12 + (today.month - 1) - (BUSCA_ATIVA_JANELA_MESES - 1)
     year, month_zero_based = divmod(total_months, 12)
     return date(year, month_zero_based + 1, 1).isoformat()
 
@@ -1028,26 +1024,31 @@ class PostgrestDashboardRepository(IDashboardRepository):
             )
         return rows
 
-    async def _fetch_busca_ativa_smas_desfecho(
-        self, filters: dict[str, object], cutoff: str
+    async def _fetch_busca_ativa_desfecho_mensal(
+        self, filters: dict[str, object], cutoff: str, column: str
     ) -> list[dict[str, Any]]:
-        """Resultado SMAS por mês e desfecho (GROUP BY data, smas_desfecho)."""
+        """Resultado por mês e desfecho (GROUP BY data, `<column>`).
+
+        Usado para SMAS (`smas_desfecho`) e SME (`sme_resultado`); retorna
+        `[{mes, desfecho, buscas}]` com o código cru da categoria (a tradução
+        para label é responsabilidade do frontend).
+        """
         result = await self._execute(
             _apply_filters(
                 self._client.table(_TABLE_BUSCA_ATIVA)
                 .select(
-                    "data_referencia_mensal, smas_desfecho, "
+                    f"data_referencia_mensal, {column}, "
                     "buscas:busca_ativa_quantidade.sum()"
                 )
                 .gte("data_referencia_mensal", cutoff)
-                .not_.is_("smas_desfecho", "null"),
+                .not_.is_(column, "null"),
                 filters,
             )
         )
         rows: list[dict[str, Any]] = []
         for row in result.data or []:
             data = row.get("data_referencia_mensal")
-            desfecho = row.get("smas_desfecho")
+            desfecho = row.get(column)
             if not data or not desfecho:
                 continue
             rows.append(
@@ -1103,6 +1104,33 @@ class PostgrestDashboardRepository(IDashboardRepository):
             if row.get("sms_tipo_publico")
         ]
 
+    async def _fetch_busca_ativa_dimensao(
+        self, filters: dict[str, object], cutoff: str, column: str
+    ) -> list[dict[str, Any]]:
+        """SME dimension ranking: GROUP BY `<column>` com SUM de buscas.
+
+        A dimensão é uma coluna wide da `endpoint_vg_busca_ativa` (ex.:
+        `sme_resultado`); retorna `[{categoria, total}]` com o código cru (a
+        tradução para label é do frontend).
+        """
+        result = await self._execute(
+            _apply_filters(
+                self._client.table(_TABLE_BUSCA_ATIVA)
+                .select(f"{column}, buscas:busca_ativa_quantidade.sum()")
+                .gte("data_referencia_mensal", cutoff)
+                .not_.is_(column, "null"),
+                filters,
+            )
+        )
+        return [
+            {
+                "categoria": str(row.get(column)),
+                "total": int(row.get("buscas") or 0),
+            }
+            for row in (result.data or [])
+            if row.get(column)
+        ]
+
     async def _fetch_busca_ativa(
         self, filters: dict[str, object]
     ) -> dict[str, Any] | None:
@@ -1121,7 +1149,9 @@ class PostgrestDashboardRepository(IDashboardRepository):
             totais, mensal, desfecho, tipo, publico = await asyncio.gather(
                 self._fetch_busca_ativa_totals(filters, cutoff),
                 self._fetch_busca_ativa_mensal(filters, cutoff),
-                self._fetch_busca_ativa_smas_desfecho(filters, cutoff),
+                self._fetch_busca_ativa_desfecho_mensal(
+                    filters, cutoff, "smas_desfecho"
+                ),
                 self._fetch_busca_ativa_smas_tipo(filters, cutoff),
                 self._fetch_busca_ativa_sms_publico(filters, cutoff),
             )
@@ -1136,12 +1166,40 @@ class PostgrestDashboardRepository(IDashboardRepository):
                 f"[dashboard] ⏱  QUERY busca ativa (5 paralelas): {_elapsed * 1000:7.1f} ms"
             )
 
+        # SME dimension queries are isolated: a failure (e.g. columns not yet
+        # published) empties only the SME block, never the SMS/SMAS section.
+        sme_resultado = sme_canal = sme_contato_resultado = sme_desfecho = None
+        try:
+            (
+                sme_resultado,
+                sme_canal,
+                sme_contato_resultado,
+                sme_desfecho,
+            ) = await asyncio.gather(
+                self._fetch_busca_ativa_dimensao(filters, cutoff, "sme_resultado"),
+                self._fetch_busca_ativa_dimensao(filters, cutoff, "sme_canal"),
+                self._fetch_busca_ativa_dimensao(
+                    filters, cutoff, "sme_contato_resultado"
+                ),
+                self._fetch_busca_ativa_desfecho_mensal(
+                    filters, cutoff, "sme_resultado"
+                ),
+            )
+        except PostgrestError as exc:
+            logger.warning(
+                f"[dashboard] busca ativa SME fetch failed (degrading SME block): {exc}"
+            )
+
         return {
             "totais": totais,
             "mensal": mensal,
             "smas_desfecho": desfecho,
             "smas_tipo": tipo,
             "sms_publico": publico,
+            "sme_resultado": sme_resultado,
+            "sme_canal": sme_canal,
+            "sme_contato_resultado": sme_contato_resultado,
+            "sme_desfecho": sme_desfecho,
         }
 
     # ------------------------------------------------------------------

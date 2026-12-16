@@ -82,7 +82,9 @@ class Contexto(BaseModel):
     regiao_label: str  # rótulo do dado — ex.: "01ª CAS" (nome_cas); sem região: "Cidade do Rio de Janeiro" | escopo (nomes/contagem de CAS/CRAS/CRE/AP formatados) | "Seu escopo de acesso"
     semana_em_curso: str | None = None  # ISO week-start de W — rótulo do header
     semana_referencia: str | None = None  # ISO week-start de W−1 — valores exibidos
-    semana_comparacao: str | None = None  # ISO week-start de W−5 (4 semanas antes) — base dos deltas
+    semana_comparacao: str | None = (
+        None  # ISO week-start de W−5 (4 semanas antes) — base dos deltas
+    )
     participantes: int = 0  # base da semana de referência
 
 

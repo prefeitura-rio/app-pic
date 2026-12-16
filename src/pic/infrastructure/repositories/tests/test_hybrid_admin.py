@@ -267,7 +267,10 @@ async def test_replace_policy_grants_expanded_ids_disable_dropped_units(session)
     await session.commit()
 
     changed = await HybridAdminRepository._replace_policy_grants(
-        session, CPF, {"id_escola_list": [IdWithName(id="1", nome="Escola A")]}, is_enabled=True
+        session,
+        CPF,
+        {"id_escola_list": [IdWithName(id="1", nome="Escola A")]},
+        is_enabled=True,
     )
     await session.commit()
 
@@ -331,15 +334,15 @@ def test_general_view_is_enabled_only_for_an_active_user_with_the_power(
     is_super_admin, general_view, active, expected
 ):
     assert (
-        HybridAdminRepository._general_view_enabled(is_super_admin, general_view, active)
+        HybridAdminRepository._general_view_enabled(
+            is_super_admin, general_view, active
+        )
         is expected
     )
 
 
 async def test_sync_general_view_row_creates_the_wildcard_row_when_enabled(session):
-    row = await HybridAdminRepository._sync_general_view_row(
-        session, CPF, enabled=True
-    )
+    row = await HybridAdminRepository._sync_general_view_row(session, CPF, enabled=True)
     await session.commit()
 
     assert row is not None
@@ -379,9 +382,7 @@ async def test_sync_general_view_row_re_enable_reuses_the_same_row(session):
     await HybridAdminRepository._sync_general_view_row(session, CPF, enabled=False)
     await session.commit()
 
-    row = await HybridAdminRepository._sync_general_view_row(
-        session, CPF, enabled=True
-    )
+    row = await HybridAdminRepository._sync_general_view_row(session, CPF, enabled=True)
     await session.commit()
 
     assert row is not None
@@ -431,11 +432,7 @@ def _make_catalog_repo(
         requests.append(request)
         select = request.url.params.get("select", "")
         rows = next(
-            (
-                r
-                for key, r in rows_by_select.items()
-                if select.startswith(key)
-            ),
+            (r for key, r in rows_by_select.items() if select.startswith(key)),
             [],
         )
         # Emulate the data-proxy page slicing (offset/limit)
@@ -540,7 +537,11 @@ async def test_fetch_unit_options_uses_redis_cache():
     from unittest.mock import AsyncMock, MagicMock
 
     repo, requests = _make_catalog_repo(
-        {"id_cras,nome_cras,count()": [{"id_cras": "1", "nome_cras": "CRAS Centro", "count": 3}]}
+        {
+            "id_cras,nome_cras,count()": [
+                {"id_cras": "1", "nome_cras": "CRAS Centro", "count": 3}
+            ]
+        }
     )
 
     # Cache MISS
@@ -554,9 +555,7 @@ async def test_fetch_unit_options_uses_redis_cache():
     redis.set.assert_awaited_once()
 
     # Cache HIT (second call skips PostgREST)
-    redis.get = AsyncMock(
-        return_value=json_lib.dumps([{"id": "9", "nome": "Cached"}])
-    )
+    redis.get = AsyncMock(return_value=json_lib.dumps([{"id": "9", "nome": "Cached"}]))
     options = await repo.fetch_unit_options("cras", user_token="jwt")
     assert [(o.id, o.nome) for o in options] == [("9", "Cached")]
     assert len(requests) == 1  # no new HTTP request

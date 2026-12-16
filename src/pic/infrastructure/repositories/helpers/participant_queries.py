@@ -59,9 +59,7 @@ def build_list_query(
         query = query.or_(search_or_term(search_term))
     query = apply_wide_protocolo_filters(query, protocolo_filters)
     if busca_ativa_values:
-        query = apply_busca_ativa_filter(
-            query, busca_ativa_values, allowed_secretarias
-        )
+        query = apply_busca_ativa_filter(query, busca_ativa_values, allowed_secretarias)
     if secretaria_or_terms:
         query = query.or_(secretaria_or_terms)
     if situacao_values:
@@ -110,9 +108,7 @@ def build_vocab_query(
     }
     query = apply_wide_protocolo_filters(query, protocolo_cascade)
     if busca_ativa_values:
-        query = apply_busca_ativa_filter(
-            query, busca_ativa_values, allowed_secretarias
-        )
+        query = apply_busca_ativa_filter(query, busca_ativa_values, allowed_secretarias)
     if secretaria_or_terms:
         query = query.or_(secretaria_or_terms)
     if search_term:
@@ -160,9 +156,7 @@ def build_wide_aggregate_query(
     }
     query = apply_wide_protocolo_filters(query, protocolo_cascade)
     if busca_ativa_values:
-        query = apply_busca_ativa_filter(
-            query, busca_ativa_values, allowed_secretarias
-        )
+        query = apply_busca_ativa_filter(query, busca_ativa_values, allowed_secretarias)
     if secretaria_or_terms:
         query = query.or_(secretaria_or_terms)
     if search_term:

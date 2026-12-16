@@ -128,7 +128,9 @@ class PolicyRow(Base):
     # and only exists so an in-memory sqlite engine can be used in tests
     # (see repositories/tests/test_hybrid_admin.py) without a real Postgres.
     id: Mapped[int] = mapped_column(
-        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
     )
 
     schema: Mapped[str] = mapped_column(String, nullable=False)

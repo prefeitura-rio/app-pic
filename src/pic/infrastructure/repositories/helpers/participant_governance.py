@@ -74,19 +74,20 @@ def compute_busca_ativa_indicator(
 ) -> bool | None:
     """Derive `has_busca_ativa` from the wide-table 30d indicator columns.
 
-    - Full access: `sms OR smas`.
-    - Partial access: OR over the accessible SMS/SMAS columns only.
-    - No SMS/SMAS access: `None` (the list badge renders "-").
+    - Full access: OR over every indicator column (SMAS + SMS + SME).
+    - Partial access: OR over the accessible columns only.
+    - No SMS/SMAS/SME access: `None` (the list badge renders "-").
     """
+    indicator_secretarias = tuple(BUSCA_ATIVA_INDICATOR_COLUMNS)
     if full_access:
-        allowed = {"SMS", "SMAS"}
+        allowed = set(indicator_secretarias)
     else:
-        allowed = set(secretarias_acesso) & {"SMS", "SMAS"}
+        allowed = set(secretarias_acesso) & set(indicator_secretarias)
     if not allowed:
         return None
     columns = [
         BUSCA_ATIVA_INDICATOR_COLUMNS[secretaria]
-        for secretaria in ("SMAS", "SMS")
+        for secretaria in indicator_secretarias
         if secretaria in allowed
     ]
     return any(_is_true(row.get(column)) for column in columns)

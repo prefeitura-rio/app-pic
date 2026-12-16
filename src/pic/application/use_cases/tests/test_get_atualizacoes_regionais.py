@@ -581,7 +581,11 @@ class TestJanela:
         assert result.data.regulares.variacao_abs is None
         # cards de volume continuam válidos (total independe do comparativo)
         assert result.data.regulares.total == 3276
-        assert [c.tipo for c in result.meta.cards] == ["irregulares", "regulares", "foco"]
+        assert [c.tipo for c in result.meta.cards] == [
+            "irregulares",
+            "regulares",
+            "foco",
+        ]
 
     @pytest.mark.asyncio
     async def test_semana_debug_restringe_a_janela(self):
@@ -616,14 +620,32 @@ class TestJanela:
         # das 12 semanas marcaria as recentes como anômalas. A sanidade usa a
         # janela da série (W−5..W−1), então os 4 pontos continuam.
         antigas = [
-            SemanaStatusRow(week_start=iso, status="Ativo", qtd=6600, regular=3000, irregular=3600)
-            for iso in ["2026-08-16", "2026-08-23", "2026-08-30", "2026-09-06",
-                        "2026-09-13", "2026-09-20", "2026-09-27"]
+            SemanaStatusRow(
+                week_start=iso, status="Ativo", qtd=6600, regular=3000, irregular=3600
+            )
+            for iso in [
+                "2026-08-16",
+                "2026-08-23",
+                "2026-08-30",
+                "2026-09-06",
+                "2026-09-13",
+                "2026-09-20",
+                "2026-09-27",
+            ]
         ]
         antigas += [
-            SemanaStatusRow(week_start=iso, status="Inativo", qtd=3100, regular=2000, irregular=1100)
-            for iso in ["2026-08-16", "2026-08-23", "2026-08-30", "2026-09-06",
-                        "2026-09-13", "2026-09-20", "2026-09-27"]
+            SemanaStatusRow(
+                week_start=iso, status="Inativo", qtd=3100, regular=2000, irregular=1100
+            )
+            for iso in [
+                "2026-08-16",
+                "2026-08-23",
+                "2026-08-30",
+                "2026-09-06",
+                "2026-09-13",
+                "2026-09-20",
+                "2026-09-27",
+            ]
         ]
         repo = FakeRepo(q1=antigas + _q1_rows(), q3=_q3_rows())
         uc, _ = _make_uc(repo)

@@ -27,7 +27,10 @@ def test_unit_type_registry():
         "equipes_familia",
     }
     assert UNIT_TYPE_REGISTRY["cras"] == ("cras", "id_cras_list")
-    assert UNIT_TYPE_REGISTRY["clinicas"] == ("clinica_familia", "id_clinica_familia_list")
+    assert UNIT_TYPE_REGISTRY["clinicas"] == (
+        "clinica_familia",
+        "id_clinica_familia_list",
+    )
 
 
 def test_calculate_permission():

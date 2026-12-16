@@ -139,7 +139,9 @@ class BigQueryDebugRepository(IDebugRepository):
                 if id_origem and id_origem in origins_dict:
                     metadata_item.update(origins_dict[id_origem])
 
-        logger.info(f"Returning enriched participant data ({total_found} found, returning 1)")
+        logger.info(
+            f"Returning enriched participant data ({total_found} found, returning 1)"
+        )
 
         return DebugParticipantResponse(
             total_found=total_found,

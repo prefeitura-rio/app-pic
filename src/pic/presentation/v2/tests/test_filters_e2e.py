@@ -14,9 +14,7 @@ from src.pic.presentation.di import (
 
 
 class FakeOptionsUseCase:
-    def __init__(
-        self, error: Exception | None = None, events: list[str] | None = None
-    ):
+    def __init__(self, error: Exception | None = None, events: list[str] | None = None):
         self.error = error
         self.events = events if events is not None else []
         self.received: dict = {}
@@ -170,7 +168,9 @@ async def test_filters_maps_postgrest_error_to_502(override_auth):
 @pytest.mark.asyncio
 async def test_filters_maps_domain_validation_error_to_422(override_auth):
     app.dependency_overrides[get_filter_options_use_case] = lambda: (
-        FakeOptionsUseCase(error=DomainValidationError("Valor inválido para cartao_pic_status: x"))
+        FakeOptionsUseCase(
+            error=DomainValidationError("Valor inválido para cartao_pic_status: x")
+        )
     )
     app.dependency_overrides[get_admin_repo] = lambda: FakeAdminRepo()
     transport = ASGITransport(app=app)

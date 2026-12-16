@@ -36,9 +36,7 @@ async def get_filters(
     credentials: HTTPAuthorizationCredentials = Security(security),
     field: FilterField = Query(
         ...,
-        description=(
-            "Campo cujas opcoes devem ser retornadas (um unico por chamada)"
-        ),
+        description=("Campo cujas opcoes devem ser retornadas (um unico por chamada)"),
     ),
     filters: FilterCriteria = Depends(),
     bypass_cache: bool = Query(False, description="Forcar refresh do cache"),
@@ -64,9 +62,7 @@ async def get_filters(
             filters=filters,
             permissions=permissions,
             bypass_cache=bypass_cache,
-            user_token=data_proxy_user_token(
-                data_proxy_token, credentials.credentials
-            ),
+            user_token=data_proxy_user_token(data_proxy_token, credentials.credentials),
         )
     except DomainValidationError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e

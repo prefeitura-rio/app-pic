@@ -15,6 +15,7 @@ from src.pic.domain.models.busca_ativa import (
     BuscaAtivaEvento,
     BuscaAtivaUnidadeReferenciada,
     BuscaAtivaUnidadeSMAS,
+    BuscaAtivaUnidadeSME,
     BuscaAtivaUnidadeSMS,
 )
 from src.pic.infrastructure.postgrest_client.client import PostgrestClient
@@ -122,6 +123,54 @@ def sms_unidade() -> dict:
     }
 
 
+def sme_row(
+    *,
+    id_membro_familia: str = "00325420412",
+    id_busca_ativa: str = "ghi789",
+    data: str = "2026-11-15",
+    unidade_referenciada=None,
+    **overrides,
+) -> dict:
+    row = {
+        "id_membro_familia": id_membro_familia,
+        "id_busca_ativa": id_busca_ativa,
+        "fonte": "SME",
+        "data": data,
+        "sms_tipo_publico": None,
+        "smas_tipo": [],
+        "smas_familia_localizada_indicador": None,
+        "smas_protocolo_violado": [],
+        "smas_motivo_nao_localizada": [],
+        "sme_canal": "ligacao",
+        "sme_modalidade": "REMOTO",
+        "sme_resultado": "nao_localizado",
+        "sme_contato_resultado": "ninguem_atendeu",
+        "sme_quem_atendeu": "mae",
+        "sme_colaborou": True,
+        "sme_em_fila_indicador": True,
+        "sme_protocolo_id": "sme_matriculado_pre_escola",
+        "sme_protocolo_status": "irregular",
+        "processed_at": "2026-09-10T20:05:26.795328",
+        "unidade_referenciada": unidade_referenciada,
+    }
+    row.update(overrides)
+    return row
+
+
+def sme_unidade() -> dict:
+    return {
+        "sms": None,
+        "sme": {
+            "id": "944",
+            "id_unico": "944-EDI FELIX PACHECO",
+            "nome": "EDI FELIX PACHECO",
+            "regional": "03",
+            "source": "rmi",
+        },
+        "smas": None,
+    }
+
+
 class FakeDataProxy:
     """Fakes the data-proxy PostgREST behind one MockTransport.
 
@@ -170,11 +219,7 @@ class FakeDataProxy:
                 request=request,
             )
 
-        rows = [
-            row
-            for row in self.rows
-            if self._matches(row, request.url.params)
-        ]
+        rows = [row for row in self.rows if self._matches(row, request.url.params)]
         return httpx.Response(200, json=rows, request=request)
 
 
@@ -232,14 +277,13 @@ async def test_get_busca_ativa_builds_query_and_maps_smas_row(make_repo):
     assert evento.sms_tipo_publico is None
     assert evento.smas_tipo == ["Por telefone"]
     assert evento.smas_familia_localizada_indicador is True
-    assert evento.smas_protocolo_violado == [
-        "Acesso a CPF ou Certidão de Nascimento"
-    ]
+    assert evento.smas_protocolo_violado == ["Acesso a CPF ou Certidão de Nascimento"]
     assert evento.smas_motivo_nao_localizada == []
     assert evento.processed_at is not None
     assert evento.unidade_referenciada == BuscaAtivaUnidadeReferenciada(
         sms=None,
         smas=BuscaAtivaUnidadeSMAS(nome="CRAS Madureira", regional="AP 3.3"),
+        sme=BuscaAtivaUnidadeSME(nome="ESCOLA X", regional="1"),
     )
 
 
@@ -297,9 +341,7 @@ async def test_get_busca_ativa_null_arrays_map_to_empty_lists(make_repo):
 async def test_get_busca_ativa_forwards_offset_and_limit(make_repo):
     repo, fake = make_repo([smas_row(), sms_row()])
 
-    await repo.get_busca_ativa(
-        "00325420412", user_token=USER_TOKEN, offset=10, limit=5
-    )
+    await repo.get_busca_ativa("00325420412", user_token=USER_TOKEN, offset=10, limit=5)
 
     request = fake.requests[0]
     assert request.url.params["offset"] == "10"
@@ -401,18 +443,50 @@ async def test_get_busca_ativa_no_access_returns_empty_without_query(make_repo):
 
 
 @pytest.mark.asyncio
-async def test_get_busca_ativa_sme_only_access_returns_empty_without_query(make_repo):
+async def test_get_busca_ativa_maps_sme_row(make_repo):
+    repo, _ = make_repo([sme_row(unidade_referenciada=sme_unidade())])
+
+    eventos = await repo.get_busca_ativa("00325420412")
+
+    assert len(eventos) == 1
+    evento = eventos[0]
+    assert evento.fonte == "SME"
+    assert evento.sme_canal == "ligacao"
+    assert evento.sme_modalidade == "REMOTO"
+    assert evento.sme_resultado == "nao_localizado"
+    assert evento.sme_contato_resultado == "ninguem_atendeu"
+    assert evento.sme_quem_atendeu == "mae"
+    assert evento.sme_colaborou is True
+    assert evento.sme_em_fila_indicador is True
+    assert evento.sme_protocolo_id == "sme_matriculado_pre_escola"
+    assert evento.sme_protocolo_status == "irregular"
+    assert evento.unidade_referenciada == BuscaAtivaUnidadeReferenciada(
+        sms=None,
+        smas=None,
+        sme=BuscaAtivaUnidadeSME(
+            id="944",
+            id_unico="944-EDI FELIX PACHECO",
+            nome="EDI FELIX PACHECO",
+            regional="03",
+            source="rmi",
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_busca_ativa_sme_only_access_filters_fonte(make_repo):
     permissions = UserPermissions(
         cpf="44444444444", is_super_admin=False, secretarias_acesso=["SME"]
     )
-    repo, fake = make_repo([sms_row(), smas_row()])
+    repo, fake = make_repo([sme_row()])
 
     eventos = await repo.get_busca_ativa(
         "00325420412", user_token=USER_TOKEN, permissions=permissions
     )
 
-    assert eventos == []
-    assert fake.requests == []
+    assert len(eventos) == 1
+    assert eventos[0].fonte == "SME"
+    assert fake.requests[0].url.params["fonte"] == "in.(SME)"
 
 
 def _member_ids(count: int) -> list[str]:
@@ -583,6 +657,4 @@ async def test_get_busca_ativa_for_members_raises_on_api_error(make_repo):
     fake.error_body = {"message": "boom", "code": "500"}
 
     with pytest.raises(PostgrestError):
-        await repo.get_busca_ativa_for_members(
-            ["00000000001"], user_token=USER_TOKEN
-        )
+        await repo.get_busca_ativa_for_members(["00000000001"], user_token=USER_TOKEN)
