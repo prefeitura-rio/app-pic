@@ -1,7 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
-import { useQueries } from "@tanstack/react-query";
 import { Loader2, Trash2 } from "lucide-react";
 import {
 	AlertDialog,
@@ -24,15 +22,12 @@ import {
 	DialogTitle,
 } from "@/app/components/ui/dialog";
 import { Separator } from "@/app/components/ui/separator";
-import { apiService } from "@/app/services/api";
 import { dataBrasileira, mesAno } from "@/app/components/monitoring/format";
+import { MapaSvgDefs } from "@/app/components/monitoring/MapaSvgDefs";
 import { CAMADA_ROTULO } from "@/app/components/monitoring/turma-preset";
 import { TurmaMiniMapa } from "@/app/components/monitoring/TurmaMiniMapa";
-import type {
-	CamadaTerritorial,
-	RegiaoRegularidadeFeature,
-	TurmaAcompanhamento,
-} from "@/app/types";
+import { useTurmaGeometrias } from "@/app/components/monitoring/useTurmaGeometrias";
+import type { TurmaAcompanhamento } from "@/app/types";
 
 interface GerenciarTurmasDialogProps {
 	open: boolean;
@@ -70,35 +65,12 @@ export function GerenciarTurmasDialog({
 }: GerenciarTurmasDialogProps) {
 	// Geometrias por camada distinta (máx. 5) para os mini-mapas do "Recorte".
 	// Uma query por camada, só enquanto o modal está aberto, com cache longo.
-	const camadas = useMemo(
-		() => Array.from(new Set(turmas.map((t) => t.camada))),
-		[turmas],
-	);
-
-	const geometrias = useQueries({
-		queries: camadas.map((camada) => ({
-			queryKey: ["turmaMiniMapa", camada],
-			queryFn: ({ signal }: { signal: AbortSignal }) =>
-				apiService.getRegularidadePorCamada(camada, {}, false, signal),
-			enabled: open,
-			staleTime: 30 * 60 * 1000,
-		})),
-	});
-
-	const featuresPorCamada = useMemo(() => {
-		const mapa = new Map<CamadaTerritorial, RegiaoRegularidadeFeature[]>();
-		camadas.forEach((camada, index) => {
-			const query = geometrias[index];
-			if (query?.data) {
-				mapa.set(camada, query.data.features ?? []);
-			}
-		});
-		return mapa;
-	}, [camadas, geometrias]);
+	const { featuresPorCamada, erroPorCamada } = useTurmaGeometrias(turmas, open);
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="max-w-5xl">
+				<MapaSvgDefs featuresPorCamada={featuresPorCamada} />
 				<DialogHeader>
 					<DialogTitle>Gerenciar turmas de acompanhamento</DialogTitle>
 					<DialogDescription>
@@ -117,22 +89,22 @@ export function GerenciarTurmasDialog({
 						<table className="w-full min-w-[760px] border-collapse text-sm">
 							<thead>
 								<tr className="text-xs text-muted-foreground">
-									<th className="sticky top-0 bg-muted px-3 py-2 text-left font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-left font-semibold shadow-[0_1px_0_var(--border)]">
 										Recorte
 									</th>
-									<th className="sticky top-0 bg-muted px-3 py-2 text-left font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-left font-semibold shadow-[0_1px_0_var(--border)]">
 										Turma
 									</th>
-									<th className="sticky top-0 bg-muted px-3 py-2 text-left font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-left font-semibold shadow-[0_1px_0_var(--border)]">
 										Critérios
 									</th>
-									<th className="sticky top-0 bg-muted px-3 py-2 text-left font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-left font-semibold shadow-[0_1px_0_var(--border)]">
 										Criada por
 									</th>
-									<th className="sticky top-0 bg-muted px-3 py-2 text-left font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-left font-semibold shadow-[0_1px_0_var(--border)]">
 										Data
 									</th>
-									<th className="sticky top-0 bg-muted px-3 py-2 text-right font-semibold">
+									<th className="sticky top-0 z-10 bg-muted px-3 py-2 text-right font-semibold shadow-[0_1px_0_var(--border)]">
 										Ações
 									</th>
 								</tr>
@@ -142,9 +114,13 @@ export function GerenciarTurmasDialog({
 									<tr key={turma.id} className="border-t">
 										<td className="px-3 py-3 align-middle">
 											<TurmaMiniMapa
+												camada={turma.camada}
 												features={featuresPorCamada.get(turma.camada) ?? []}
 												selecionadas={turma.regioes.map((r) => r.id)}
-												carregando={!featuresPorCamada.has(turma.camada)}
+												carregando={
+													!featuresPorCamada.has(turma.camada) &&
+													!erroPorCamada.has(turma.camada)
+												}
 											/>
 										</td>
 										<td className="px-3 py-3 align-middle font-semibold">

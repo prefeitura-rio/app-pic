@@ -13,10 +13,12 @@ import {
 	AlertDialogTrigger,
 } from "@/app/components/ui/alert-dialog";
 import { Button } from "@/app/components/ui/button";
-import { Card, CardContent } from "@/app/components/ui/card";
+import { Card } from "@/app/components/ui/card";
+import { cn } from "@/app/utils/utils";
 import { dataBrasileira, mesAno } from "@/app/components/monitoring/format";
 import { CAMADA_ROTULO } from "@/app/components/monitoring/turma-preset";
-import type { TurmaAcompanhamento } from "@/app/types";
+import { TurmaCardMapa } from "@/app/components/monitoring/TurmaCardMapa";
+import type { RegiaoRegularidadeFeature, TurmaAcompanhamento } from "@/app/types";
 
 const GRUPOS_LABELS: Record<string, string> = {
 	Criança: "Crianças",
@@ -28,6 +30,10 @@ interface TurmaCardProps {
 	turma: TurmaAcompanhamento;
 	ativo?: boolean;
 	excluindo?: boolean;
+	/** Geometrias da camada da turma para a prévia SVG (vazias até carregar). */
+	features: RegiaoRegularidadeFeature[];
+	/** True enquanto as geometrias da camada ainda não carregaram. */
+	carregando: boolean;
 	onVerNoMapa?: (turma: TurmaAcompanhamento) => void;
 	onExcluir: (turma: TurmaAcompanhamento) => void;
 }
@@ -36,6 +42,8 @@ export function TurmaCard({
 	turma,
 	ativo = false,
 	excluindo = false,
+	features,
+	carregando,
 	onVerNoMapa,
 	onExcluir,
 }: TurmaCardProps) {
@@ -63,28 +71,37 @@ export function TurmaCard({
 
 	return (
 		<Card
-			className={
-				ativo
-					? "h-full w-full border-2 border-primary"
-					: "h-full w-full border"
-			}
+			aria-current={ativo ? "true" : undefined}
+			className={cn(
+				"h-full w-full gap-0 overflow-hidden rounded-2xl py-0",
+				ativo ? "border-2 border-primary" : "border",
+			)}
 		>
-			<CardContent className="space-y-3 p-4">
-				<div>
-					<h3 className="font-semibold leading-tight">{turma.nome}</h3>
+			<TurmaCardMapa
+				camada={turma.camada}
+				features={features}
+				selecionadas={turma.regioes.map((r) => r.id)}
+				carregando={carregando}
+			/>
+
+			<div className="flex h-full flex-col gap-5 px-4 py-5">
+				<div className="space-y-2">
+					<h3 className="text-base font-semibold leading-tight">
+						{turma.nome}
+					</h3>
 					<p className="text-xs text-muted-foreground">
 						Criada por {turma.created_by_nome ?? "—"} em{" "}
 						{dataBrasileira(turma.created_at)}
 					</p>
 				</div>
 
-				<dl className="space-y-1 text-sm">
+				<dl className="space-y-2 text-xs">
 					<div className="flex gap-2">
 						<dt className="shrink-0 text-muted-foreground">
 							{CAMADA_ROTULO[turma.camada]}:
 						</dt>
 						<dd
-							className="flex min-w-0 items-baseline gap-1"
+							className="flex min-w-0 items-baseline gap-1 font-medium text-muted-foreground"
 							title={nomes.length > 0 ? nomes.join(", ") : undefined}
 						>
 							<span className="truncate">{nomesVisiveis}</span>
@@ -95,15 +112,21 @@ export function TurmaCard({
 					</div>
 					<div className="flex gap-2">
 						<dt className="text-muted-foreground">Grupo(s):</dt>
-						<dd>{gruposLabel}</dd>
+						<dd className="font-medium text-muted-foreground">
+							{gruposLabel}
+						</dd>
 					</div>
 					<div className="flex gap-2">
 						<dt className="text-muted-foreground">Período de ingresso:</dt>
-						<dd>{periodo}</dd>
+						<dd className="font-medium text-muted-foreground">
+							{periodo}
+						</dd>
 					</div>
 					<div className="flex gap-2">
 						<dt className="text-muted-foreground">Status:</dt>
-						<dd>{statusLabel}</dd>
+						<dd className="font-medium text-muted-foreground">
+							{statusLabel}
+						</dd>
 					</div>
 				</dl>
 
@@ -114,10 +137,10 @@ export function TurmaCard({
 					</p>
 				)}
 
-				<div className="flex items-center justify-between gap-2 pt-1">
+				<div className="mt-auto flex flex-col gap-2 pt-1">
 					<Button
 						variant="outline"
-						size="sm"
+						className="w-full rounded-full border-2 border-primary-light text-primary-light hover:bg-primary-light/10 hover:text-primary-light"
 						disabled={todasAusentes}
 						title={
 							todasAusentes
@@ -126,7 +149,7 @@ export function TurmaCard({
 						}
 						onClick={() => onVerNoMapa?.(turma)}
 					>
-						<MapIcon className="mr-1 h-4 w-4" />
+						<MapIcon className="h-4 w-4" />
 						Ver no mapa
 					</Button>
 
@@ -134,12 +157,11 @@ export function TurmaCard({
 						<AlertDialogTrigger asChild>
 							<Button
 								variant="ghost"
-								size="sm"
-								className="text-destructive"
+								className="w-full rounded-full"
 								aria-label="Apagar turma de acompanhamento"
 							>
-								<Trash2 className="mr-1 h-4 w-4" />
-								Excluir
+								<Trash2 className="h-4 w-4" />
+								Excluir turma
 							</Button>
 						</AlertDialogTrigger>
 						<AlertDialogContent>
@@ -167,7 +189,7 @@ export function TurmaCard({
 						</AlertDialogContent>
 					</AlertDialog>
 				</div>
-			</CardContent>
+			</div>
 		</Card>
 	);
 }
