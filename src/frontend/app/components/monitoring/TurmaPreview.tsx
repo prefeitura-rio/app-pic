@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import DeckGL from "@deck.gl/react";
-import { GeoJsonLayer } from "@deck.gl/layers";
-import { WebMercatorViewport } from "@deck.gl/core";
+import { useMemo } from "react";
 import { Skeleton } from "@/app/components/ui/skeleton";
-import { bboxFromFeatures } from "@/app/components/monitoring/turma-preset";
+import {
+	bboxComAspecto,
+	bboxUniao,
+	COR_BASE,
+	COR_BASE_STROKE,
+	COR_SELECAO,
+	COR_SELECAO_STROKE,
+	construirMapaSvg,
+} from "@/app/components/monitoring/mapa-svg";
 import { formatarNumero } from "@/app/components/monitoring/format";
 import type { RegiaoRegularidadeFeature } from "@/app/types";
 
@@ -14,6 +19,9 @@ interface TurmaPreviewProps {
 	selecionadas: string[];
 	carregando: boolean;
 }
+
+// Proporção aproximada do container (h-60, largura variável na coluna direita).
+const ASPECT = 400 / 240;
 
 export function TurmaPreview({
 	features,
@@ -51,78 +59,67 @@ export function TurmaPreview({
 			? Math.round((totalRegulares / totalParticipantes) * 100)
 			: null;
 
-	// Mede o container do mapa para o fitBounds acompanhar a largura real
-	// (a coluna é fixa, mas a largura varia conforme o viewport/responsivo).
-	const mapRef = useRef<HTMLDivElement>(null);
-	const [mapSize, setMapSize] = useState({ width: 360, height: 240 });
-	useEffect(() => {
-		const el = mapRef.current;
-		if (!el) return;
-		const update = () => {
-			const { width, height } = el.getBoundingClientRect();
-			if (width > 0 && height > 0) {
-				setMapSize({ width, height });
-			}
-		};
-		update();
-		const observer = new ResizeObserver(update);
-		observer.observe(el);
-		return () => observer.disconnect();
-	}, [carregando]);
-
-	const viewState = useMemo(() => {
-		const bb = bboxFromFeatures(features, selecionadas);
-		if (!bb) {
-			return null;
-		}
-		const viewport = new WebMercatorViewport({
-			width: mapSize.width,
-			height: mapSize.height,
-		});
-		const { longitude, latitude, zoom } = viewport.fitBounds(bb, { padding: 16 });
-		return { longitude, latitude, zoom, pitch: 0, bearing: 0 };
-	}, [features, selecionadas, mapSize]);
-
 	const semSelecao = selecionadas.length === 0;
+
+	// SVG puro (sem WebGL): prévia enquadrada nas regiões selecionadas.
+	const mapa = useMemo(
+		() => (features.length > 0 ? construirMapaSvg(features) : null),
+		[features],
+	);
+	const { viewBox, selecaoPaths } = useMemo(() => {
+		if (!mapa || semSelecao) {
+			return { viewBox: null as string | null, selecaoPaths: [] as string[] };
+		}
+		const paths: string[] = [];
+		const bboxes = [];
+		for (const key of selecionadas) {
+			const regiao = mapa.porRegiao.get(key);
+			if (regiao) {
+				paths.push(regiao.path);
+				bboxes.push(regiao.bbox);
+			}
+		}
+		const alvo = bboxUniao(bboxes) ?? mapa.extent;
+		if (!alvo) {
+			return { viewBox: null, selecaoPaths: paths };
+		}
+		const view = bboxComAspecto(alvo, ASPECT, 0.12);
+		return {
+			viewBox: `${view.minX} ${view.minY} ${view.maxX - view.minX} ${view.maxY - view.minY}`,
+			selecaoPaths: paths,
+		};
+	}, [mapa, semSelecao, selecionadas]);
 
 	return (
 		<div className="space-y-3 rounded-md border p-3">
-			<div
-				ref={mapRef}
-				className="relative h-60 w-full overflow-hidden rounded-md bg-muted"
-			>
+			<div className="relative h-60 w-full overflow-hidden rounded-md bg-muted">
 				{carregando ? (
 					<Skeleton className="h-full w-full" />
-				) : viewState ? (
-					<DeckGL
-						viewState={viewState}
-						controller={false}
-						style={{ width: "100%", height: "100%" }}
-						layers={[
-							new GeoJsonLayer({
-								id: "turma-preview-base",
-								data: { type: "FeatureCollection", features },
-								filled: true,
-								stroked: true,
-								getFillColor: [228, 228, 231, 160],
-								getLineColor: [212, 212, 216, 255],
-								getLineWidth: 1,
-								lineWidthUnits: "pixels",
-								pickable: false,
-							}),
-							new GeoJsonLayer({
-								id: "turma-preview-selecao",
-								data: { type: "FeatureCollection", features: selecionadasFeatures },
-								filled: true,
-								stroked: true,
-								getFillColor: [37, 99, 235, 180],
-								getLineColor: [29, 78, 216, 255],
-								getLineWidth: 1,
-								lineWidthUnits: "pixels",
-								pickable: false,
-							}),
-						]}
-					/>
+				) : !semSelecao && mapa && viewBox ? (
+					<svg
+						viewBox={viewBox}
+						preserveAspectRatio="xMidYMid slice"
+						className="h-full w-full"
+						role="img"
+						aria-label="Prévia do mapa"
+					>
+						<path
+							d={mapa.basePath}
+							style={{ fill: COR_BASE, stroke: COR_BASE_STROKE }}
+							strokeWidth={0.5}
+							vectorEffect="non-scaling-stroke"
+							fillRule="evenodd"
+						/>
+						{selecaoPaths.length > 0 && (
+							<path
+								d={selecaoPaths.join(" ")}
+								style={{ fill: COR_SELECAO, stroke: COR_SELECAO_STROKE }}
+								strokeWidth={0.5}
+								vectorEffect="non-scaling-stroke"
+								fillRule="evenodd"
+							/>
+						)}
+					</svg>
 				) : (
 					<div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
 						{semSelecao ? (

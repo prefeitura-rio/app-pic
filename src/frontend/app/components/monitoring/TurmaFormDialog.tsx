@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiService } from "@/app/services/api";
 import {
@@ -22,6 +22,7 @@ import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 import { TurmaPreview } from "@/app/components/monitoring/TurmaPreview";
+import { useDebouncedValue } from "@/app/components/monitoring/useDebouncedValue";
 import type {
 	CamadaTerritorial,
 	DashboardFilterValues,
@@ -58,17 +59,16 @@ const STATUS_LABELS: Record<string, string> = {
 	Inativo: "Inativos",
 };
 
-function regiaoId(properties: RegiaoRegularidadeFeature["properties"]): string {
-	return properties.id ?? properties.nome ?? "";
+/** Normaliza texto (minúsculas, sem acentos) para busca de regiões. */
+function normalizar(texto: string): string {
+	return texto
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase();
 }
 
-function useDebouncedValue<T>(value: T, delay = 400): T {
-	const [debounced, setDebounced] = useState(value);
-	useEffect(() => {
-		const timer = setTimeout(() => setDebounced(value), delay);
-		return () => clearTimeout(timer);
-	}, [value, delay]);
-	return debounced;
+function regiaoId(properties: RegiaoRegularidadeFeature["properties"]): string {
+	return properties.id ?? properties.nome ?? "";
 }
 
 /**
@@ -143,6 +143,7 @@ export function TurmaFormDialog({
 	const [status, setStatus] = useState<string[]>([]);
 	const [cohortes, setCohortes] = useState<string[]>([]);
 	const [selecionadas, setSelecionadas] = useState<string[]>([]);
+	const [buscaRegiao, setBuscaRegiao] = useState("");
 
 	// Zera o formulário por completo — usado ao FECHAR o modal (Cancelar, X,
 	// Esc, clique fora) e após criar, para a próxima abertura vir limpa.
@@ -164,6 +165,7 @@ export function TurmaFormDialog({
 
 	const filtros = useMemo(() => ({ grupos, status, cohortes }), [grupos, status, cohortes]);
 	const filtrosDebounced = useDebouncedValue(filtros, 400);
+	const buscaRegiaoDebounced = useDebouncedValue(buscaRegiao, 250);
 
 	const { data, isPending } = useQuery({
 		queryKey: [
@@ -223,9 +225,27 @@ export function TurmaFormDialog({
 		);
 	};
 
+	const alternarGrupo = (ids: string[], remover: boolean) => {
+		setSelecionadas((prev) =>
+			remover
+				? prev.filter((x) => !ids.includes(x))
+				: Array.from(new Set([...prev, ...ids])),
+		);
+	};
+
+	const featuresFiltradas = useMemo(() => {
+		const q = normalizar(buscaRegiaoDebounced.trim());
+		if (!q) {
+			return features;
+		}
+		return features.filter((f) =>
+			normalizar(f.properties.nome ?? "").includes(q),
+		);
+	}, [features, buscaRegiaoDebounced]);
+
 	const gruposRegioes = useMemo(() => {
 		const agrupados = new Map<string, RegiaoRegularidadeFeature[]>();
-		for (const f of features) {
+		for (const f of featuresFiltradas) {
 			const titulo =
 				camada === "bairro"
 					? (f.properties.nome_regiao_administrativa ?? "Outros")
@@ -240,7 +260,7 @@ export function TurmaFormDialog({
 				(a.properties.nome ?? "").localeCompare(b.properties.nome ?? "", "pt-BR"),
 			),
 		}));
-	}, [features, camada]);
+	}, [featuresFiltradas, camada]);
 
 	const valido = nome.trim().length >= 3 && selecionadas.length >= 1;
 
@@ -346,6 +366,17 @@ export function TurmaFormDialog({
 						<div className="flex min-h-0 flex-1 flex-col space-y-2">
 							<Label>Regiões</Label>
 
+							{/* Busca de regiões */}
+							<div className="relative shrink-0">
+								<Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+								<Input
+									value={buscaRegiao}
+									onChange={(e) => setBuscaRegiao(e.target.value)}
+									placeholder="Buscar região…"
+									className="pl-8"
+								/>
+							</div>
+
 							{/* Chips dos selecionados, acima — altura reservada */}
 							<div className="flex h-8 shrink-0 flex-wrap items-center gap-1.5 overflow-hidden">
 								{chips.length > 0 ? (
@@ -385,16 +416,38 @@ export function TurmaFormDialog({
 									<p className="p-3 text-sm text-muted-foreground">
 										Carregando regiões…
 									</p>
-								) : features.length === 0 ? (
+								) : featuresFiltradas.length === 0 ? (
 									<p className="p-3 text-sm text-muted-foreground">
-										Nenhuma região disponível
+										{buscaRegiaoDebounced.trim()
+											? "Nenhuma região encontrada"
+											: "Nenhuma região disponível"}
 									</p>
 								) : (
-									gruposRegioes.map((grupo) => (
+									gruposRegioes.map((grupo) => {
+										const grupoIds = grupo.items.map((f) =>
+											regiaoId(f.properties),
+										);
+										const todosSelecionados =
+											grupoIds.length > 0 &&
+											grupoIds.every((id) => selecionadas.includes(id));
+										return (
 										<div key={grupo.titulo || "geral"}>
 											{grupo.titulo && (
-												<div className="bg-muted px-3 py-1 text-xs font-semibold">
-													{grupo.titulo}
+												<div className="flex items-center justify-between bg-muted px-3 py-1">
+													<span className="text-xs font-semibold">
+														{grupo.titulo}
+													</span>
+													<button
+														type="button"
+														onClick={() =>
+															alternarGrupo(grupoIds, todosSelecionados)
+														}
+														className="text-xs font-medium text-primary hover:underline"
+													>
+														{todosSelecionados
+															? "Limpar grupo"
+															: "Selecionar todas"}
+													</button>
 												</div>
 											)}
 											{grupo.items.map((f) => {
@@ -405,6 +458,7 @@ export function TurmaFormDialog({
 														type="button"
 														key={id}
 														onClick={() => toggle(id)}
+														aria-pressed={selecionado}
 														className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted"
 													>
 														<span
@@ -421,7 +475,8 @@ export function TurmaFormDialog({
 												);
 											})}
 										</div>
-									))
+										);
+									})
 								)}
 							</div>
 
