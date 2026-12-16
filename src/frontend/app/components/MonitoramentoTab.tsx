@@ -274,6 +274,9 @@ export const MonitoramentoTab = () => {
 	const evolucaoRef = useRef<HTMLDivElement | null>(null);
 	// Container do mapa (medidas usadas no reenquadramento por camada).
 	const mapContainerRef = useRef<HTMLDivElement | null>(null);
+	// Alvo do scroll ao clicar em "Ver no mapa": logo após a seção de camadas
+	// (início da área de Filtros).
+	const aposCamadasRef = useRef<HTMLDivElement | null>(null);
 
 	const { data: protocolosData, isFetching: protocolosFetching } = useQuery({
 		queryKey: ["protocolosVocabulario"],
@@ -373,6 +376,18 @@ export const MonitoramentoTab = () => {
 			refetchOnWindowFocus: false,
 		});
 
+	// Indicador de "Atualizando mapa…" com pequeno atraso, para não piscar em
+	// respostas rápidas (troca de camada/filtros/turma/atualizar).
+	const [mostrarLoadingMapa, setMostrarLoadingMapa] = useState(false);
+	useEffect(() => {
+		if (!isFetching) {
+			const timer = setTimeout(() => setMostrarLoadingMapa(false), 0);
+			return () => clearTimeout(timer);
+		}
+		const timer = setTimeout(() => setMostrarLoadingMapa(true), 120);
+		return () => clearTimeout(timer);
+	}, [isFetching]);
+
 	// Chaves das regiões que pertencem à turma na camada EXIBIDA — o backend
 	// marca `in_turma` por feature (mesma camada: pelos ids; outra camada:
 	// pela presença de participantes do recorte). Substitui o cálculo local
@@ -425,6 +440,17 @@ export const MonitoramentoTab = () => {
 	const scrollToEvolucao = useCallback(() => {
 		requestAnimationFrame(() => {
 			evolucaoRef.current?.scrollIntoView({
+				behavior: "smooth",
+				block: "start",
+			});
+		});
+	}, []);
+
+	// Scroll até a área de filtros (logo depois das camadas) ao clicar em
+	// "Ver no mapa".
+	const scrollAposCamadas = useCallback(() => {
+		requestAnimationFrame(() => {
+			aposCamadasRef.current?.scrollIntoView({
 				behavior: "smooth",
 				block: "start",
 			});
@@ -758,6 +784,16 @@ export const MonitoramentoTab = () => {
 		[],
 	);
 
+	// "Ver no mapa" a partir do card: aplica a turma e desce até o mapa.
+	// (A reidratação da turma ao remontar NÃO passa por aqui, então não rola.)
+	const handleVerNoMapa = useCallback(
+		(t: TurmaAcompanhamento) => {
+			aplicarTurma(t);
+			scrollAposCamadas();
+		},
+		[aplicarTurma, scrollAposCamadas],
+	);
+
 	// Reaplica a turma ativa ao remontar (troca de aba): restaura camada,
 	// filtros e seleção a partir do id persistido no sessionStorage.
 	useEffect(() => {
@@ -781,7 +817,7 @@ export const MonitoramentoTab = () => {
 			{/* Turmas de acompanhamento — preset persistido do recorte */}
 			<TurmasSection
 				turmaAtivaId={turmaAtivaId}
-				onVerNoMapa={aplicarTurma}
+				onVerNoMapa={handleVerNoMapa}
 				onTurmaExcluida={(id) => {
 					if (turmaAtivaId === id) {
 						// Turma ativa excluída → limpa os filtros e volta ao
@@ -864,7 +900,7 @@ export const MonitoramentoTab = () => {
 					<Separator />
 
 					{/* Filtros — mesmo padrão visual/comportamental da Visão Geral */}
-					<div className="space-y-4">
+					<div ref={aposCamadasRef} className="space-y-4">
 						{turmaAtiva && (
 							<div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
 								Filtros definidos pela turma{" "}
@@ -946,71 +982,42 @@ export const MonitoramentoTab = () => {
 							</div>
 						</div>
 					</div>
-				</CardContent>
-			</Card>
+					<Separator />
 
-			{isError ? (
-				<Card>
-					<CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-						<p className="text-sm font-semibold">
-							Não foi possível carregar a camada {camadaLabel}.
-						</p>
-						<p className="text-xs text-muted-foreground max-w-md">
-							{error instanceof Error
-								? error.message
-								: "Erro ao consultar a API."}
-						</p>
-						<Button variant="outline" size="sm" onClick={handleRefresh}>
-							<RefreshCw className="h-4 w-4 mr-2" />
-							Tentar novamente
-						</Button>
-					</CardContent>
-				</Card>
-			) : isFetching && !data ? (
-				<Card>
-					<CardContent className="py-4">
-						<Skeleton className="h-[600px] w-full rounded-lg" />
-					</CardContent>
-				</Card>
-			) : (
-				<>
-					{/* FR-012: conjunto vazio com os filtros ativos */}
-					{meta && meta.regioes_com_dados === 0 && !isFetching && (
-						<Card className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
-							<CardContent className="py-3 text-sm text-amber-800 dark:text-amber-200">
-								Sem dados para os filtros selecionados nesta camada. As
-								regiões são exibidas em cinza.
-							</CardContent>
-						</Card>
-					)}
-					<Card>
-						<CardHeader className="pb-2">
-							<CardTitle className="flex items-center gap-2">
-								<Activity className="h-5 w-5 text-primary" />
-								{turmaAtiva
-									? "Monitoramento - Turmas de acompanhamento"
-									: `Monitoramento de ${CAMADA_LABEL[camada]} — Regularidade`}
-							</CardTitle>
-							{turmaAtiva && (
-								<div className="flex flex-wrap items-center gap-2">
-									<Badge variant="secondary" className="gap-1 pr-1">
-										{turmaAtiva.nome} •{" "}
-										{turmaAtiva.grupos.length > 0
-											? turmaAtiva.grupos
-													.map((g) => GRUPO_ROTULO[g] ?? g)
-													.join(", ")
-											: "Todos"}
+					{/* Monitoramento — mapa, no mesmo bloco */}
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+								<CardTitle className="flex min-w-0 items-center gap-2">
+									<Activity className="h-5 w-5 shrink-0 text-primary" />
+									{turmaAtiva
+										? "Monitoramento - Turmas de acompanhamento"
+										: `Monitoramento de ${CAMADA_LABEL[camada]} — Regularidade`}
+								</CardTitle>
+								{turmaAtiva && (
+									<Badge
+										variant="secondary"
+										className="min-w-0 max-w-full gap-1 pr-1"
+									>
+										<span className="truncate">
+											{turmaAtiva.nome} •{" "}
+											{turmaAtiva.grupos.length > 0
+												? turmaAtiva.grupos
+														.map((g) => GRUPO_ROTULO[g] ?? g)
+														.join(", ")
+												: "Todos"}
+										</span>
 										<button
 											type="button"
 											onClick={limparTurma}
 											aria-label="Desselecionar turma"
-											className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+											className="shrink-0 rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 										>
 											<X className="h-3 w-3" />
 										</button>
 									</Badge>
-								</div>
-							)}
+								)}
+							</div>
 							<p className="text-sm text-muted-foreground">
 								{protocoloId
 									? "Regularidade do protocolo selecionado por região (substitui a regularidade geral)."
@@ -1018,174 +1025,210 @@ export const MonitoramentoTab = () => {
 								Clique em uma ou mais regiões para somá-las na evolução
 								semanal; clique numa região selecionada para removê-la.
 							</p>
-						</CardHeader>
-						<CardContent className="pt-4">
-							<div
-								ref={mapContainerRef}
-								className="relative h-[600px] w-full rounded-lg overflow-hidden border-2"
-								// Sair do mapa (ex.: para os cards abaixo) limpa o
-								// hover — sem borda branca pendurada na região.
-								onPointerLeave={() => setHoverKey(null)}
-							>
-								<DeckGL
-									viewState={viewState}
-									// Este app usa apenas MapView (sem views customizadas),
-									// então o viewState recebido é sempre MapViewState.
-									// O clamp trava pan/zoom dentro da área do desenho
-									// ANTES do setState — desenho e fundo param juntos.
-									onViewStateChange={(params) =>
-										setViewState(
-											clampToCidade(
-												params.viewState as MapViewState,
-												mapContainerRef.current,
-											),
-										)
-									}
-									controller={true}
-									layers={deckLayers}
-									getTooltip={getTooltip}
-									onClick={handleMapClick}
-									onHover={handleMapHover}
-								>
-									<MapGL
-										mapStyle="https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
-										attributionControl={false}
-									/>
-								</DeckGL>
+						</div>
 
-								{isFetching && (
-									<div className="absolute right-2 top-2 z-10 flex items-center gap-2 rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow">
-										<Loader2 className="h-3.5 w-3.5 animate-spin" />
-										Carregando…
+						{isError ? (
+							<div className="flex flex-col items-center gap-3 py-12 text-center">
+								<p className="text-sm font-semibold">
+									Não foi possível carregar a camada {camadaLabel}.
+								</p>
+								<p className="text-xs text-muted-foreground max-w-md">
+									{error instanceof Error
+										? error.message
+										: "Erro ao consultar a API."}
+								</p>
+								<Button variant="outline" size="sm" onClick={handleRefresh}>
+									<RefreshCw className="h-4 w-4 mr-2" />
+									Tentar novamente
+								</Button>
+							</div>
+						) : isFetching && !data ? (
+							<Skeleton className="h-[420px] w-full rounded-lg md:h-[600px]" />
+						) : (
+							<>
+								{/* FR-012: conjunto vazio com os filtros ativos */}
+								{meta && meta.regioes_com_dados === 0 && !isFetching && (
+									<div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+										Sem dados para os filtros selecionados nesta camada. As
+										regiões são exibidas em cinza.
 									</div>
 								)}
-							</div>
 
-							{/* Legenda — mesma escala de cores do mapa */}
-							<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-								<div className="flex items-center gap-2">
-									<span>Menos regular</span>
-									<div
-										className="h-3 w-48 rounded-full"
-										style={{
-											background: `linear-gradient(to right, ${REGULARIDADE_SCALE.join(", ")})`,
-										}}
-									/>
-									<span>Mais regular</span>
+								<div
+									ref={mapContainerRef}
+									aria-busy={mostrarLoadingMapa}
+									className="relative h-[420px] w-full rounded-lg overflow-hidden border-2 md:h-[600px]"
+									// Sair do mapa (ex.: para os cards abaixo) limpa o
+									// hover — sem borda branca pendurada na região.
+									onPointerLeave={() => setHoverKey(null)}
+								>
+									<DeckGL
+										viewState={viewState}
+										// Este app usa apenas MapView (sem views customizadas),
+										// então o viewState recebido é sempre MapViewState.
+										// O clamp trava pan/zoom dentro da área do desenho
+										// ANTES do setState — desenho e fundo param juntos.
+										onViewStateChange={(params) =>
+											setViewState(
+												clampToCidade(
+													params.viewState as MapViewState,
+													mapContainerRef.current,
+												),
+											)
+										}
+										controller={true}
+										layers={deckLayers}
+										getTooltip={getTooltip}
+										onClick={handleMapClick}
+										onHover={handleMapHover}
+									>
+										<MapGL
+											mapStyle="https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
+											attributionControl={false}
+										/>
+									</DeckGL>
+
+									{mostrarLoadingMapa && (
+										<div
+											role="status"
+											aria-live="polite"
+											className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-background/60 backdrop-blur-[1px]"
+										>
+											<Loader2 className="h-6 w-6 animate-spin text-primary" />
+											<span className="text-xs font-medium text-muted-foreground">
+												Atualizando mapa…
+											</span>
+										</div>
+									)}
 								</div>
-								<div className="flex items-center gap-2">
-									<span
-										className="inline-block h-3 w-3 rounded-sm"
-										style={{ background: "#808080" }}
-									/>
-									<span>Sem dados</span>
-								</div>
-								{turmaAtiva && (
+
+								{/* Legenda — mesma escala de cores do mapa */}
+								<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+									<div className="flex items-center gap-2">
+										<span>Menos regular</span>
+										<div
+											className="h-3 w-48 rounded-full"
+											style={{
+												background: `linear-gradient(to right, ${REGULARIDADE_SCALE.join(", ")})`,
+											}}
+										/>
+										<span>Mais regular</span>
+									</div>
 									<div className="flex items-center gap-2">
 										<span
 											className="inline-block h-3 w-3 rounded-sm"
-											style={{ background: "#D4D4D8" }}
+											style={{ background: "#808080" }}
 										/>
-										<span>Fora da turma</span>
+										<span>Sem dados</span>
 									</div>
-								)}
-							</div>
-
-							{/* Seleção de regiões (multiselect) — chips removíveis */}
-							{selecaoDetalhes.length > 0 && (
-								<div className="mt-3 flex flex-wrap items-center gap-1.5">
-									<span className="text-xs text-muted-foreground">
-										Selecionadas:
-									</span>
-									{selecaoDetalhes.map(({ key, nome }) => (
-										<Badge
-											key={key}
-											variant="secondary"
-											className="gap-1 pr-1 text-xs font-normal"
-										>
-											{nome}
-											<button
-												type="button"
-												onClick={() =>
-													setSelecaoKeys((prev) =>
-														prev.filter((k) => k !== key),
-													)
-												}
-												aria-label={`Remover ${nome} da seleção`}
-												className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-											>
-												<X className="h-3 w-3" />
-											</button>
-										</Badge>
-									))}
-									<Button
-										variant="ghost"
-										size="sm"
-										className="h-6 text-xs text-muted-foreground"
-										onClick={() => setSelecaoKeys([])}
-									>
-										Limpar
-									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										className="h-6 text-xs text-muted-foreground"
-										onClick={() => fitRegioes(selecaoKeys)}
-									>
-										<Crosshair className="mr-1 h-3 w-3" />
-										Focar seleção
-									</Button>
-								</div>
-							)}
-
-							<div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-								<span>
-									{meta
-										? `${meta.regioes_com_dados} regiões com dados · ${meta.regioes_sem_dados} sem dados · ${meta.total_regioes} no mapa`
-										: `${data?.features?.length ?? 0} regiões carregadas`}
-								</span>
-								<div className="flex items-center gap-2">
-									<Button
-										variant="outline"
-										size="sm"
-										className="h-7 text-xs"
-										onClick={scrollToEvolucao}
-									>
-										<ArrowDown className="mr-1 h-3 w-3" />
-										Ver evolução
-										{selecaoKeys.length > 0
-											? ` (${selecaoKeys.length})`
-											: ""}
-									</Button>
-									{bypassCache && (
-										<span className="text-primary">consulta fresca</span>
+									{turmaAtiva && (
+										<div className="flex items-center gap-2">
+											<span
+												className="inline-block h-3 w-3 rounded-sm"
+												style={{ background: "#D4D4D8" }}
+											/>
+											<span>Fora da turma</span>
+										</div>
 									)}
 								</div>
-							</div>
-						</CardContent>
-					</Card>
 
-					{/* Acompanhamento — evolução semanal. Consome a seleção do
-					    mapa (camada + regiões) e os filtros compartilhados; sem
-					    seleção, a série é da cidade inteira; com várias, elas
-					    são somadas (OR). O protocolo é compartilhado com o
-					    filtro do mapa. */}
-					<div ref={evolucaoRef}>
-						<EvolucaoSemanal
-							camada={camada}
-							regioes={regioesSelecionadas}
-							statuses={statuses}
-							cohortes={cohortes}
-							grupos={grupos}
-							hasBolsaFamilia={hasBolsaFamilia}
-							protocoloId={protocoloId}
-							onClearProtocolo={handleClearProtocolo}
-							bypassCache={bypassCache}
-							recorteCamada={recorteCamada}
-							recorteRegiao={recorteRegiao}
-						/>
+								{/* Seleção de regiões (multiselect) — chips removíveis */}
+								{selecaoDetalhes.length > 0 && (
+									<div className="mt-3 flex flex-wrap items-center gap-1.5">
+										<span className="text-xs text-muted-foreground">
+											Selecionadas:
+										</span>
+										{selecaoDetalhes.map(({ key, nome }) => (
+											<Badge
+												key={key}
+												variant="secondary"
+												className="gap-1 pr-1 text-xs font-normal"
+											>
+												{nome}
+												<button
+													type="button"
+													onClick={() =>
+														setSelecaoKeys((prev) =>
+															prev.filter((k) => k !== key),
+														)
+													}
+													aria-label={`Remover ${nome} da seleção`}
+													className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+												>
+													<X className="h-3 w-3" />
+												</button>
+											</Badge>
+										))}
+										<Button
+											variant="ghost"
+											size="sm"
+											className="h-6 text-xs text-muted-foreground"
+											onClick={() => setSelecaoKeys([])}
+										>
+											Limpar
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											className="h-6 text-xs text-muted-foreground"
+											onClick={() => fitRegioes(selecaoKeys)}
+										>
+											<Crosshair className="mr-1 h-3 w-3" />
+											Focar seleção
+										</Button>
+									</div>
+								)}
+
+								<div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+									<span>
+										{meta
+											? `${meta.regioes_com_dados} regiões com dados · ${meta.regioes_sem_dados} sem dados · ${meta.total_regioes} no mapa`
+											: `${data?.features?.length ?? 0} regiões carregadas`}
+									</span>
+									<div className="flex items-center gap-2">
+										<Button
+											variant="outline"
+											size="sm"
+											className="h-7 text-xs"
+											onClick={scrollToEvolucao}
+										>
+											<ArrowDown className="mr-1 h-3 w-3" />
+											Ver evolução
+											{selecaoKeys.length > 0
+												? ` (${selecaoKeys.length})`
+												: ""}
+										</Button>
+										{bypassCache && (
+											<span className="text-primary">consulta fresca</span>
+										)}
+									</div>
+								</div>
+							</>
+						)}
 					</div>
-				</>
+				</CardContent>
+			</Card>
+
+			{/* Acompanhamento — evolução semanal. Consome a seleção do mapa
+			    (camada + regiões) e os filtros compartilhados; sem seleção, a
+			    série é da cidade inteira; com várias, elas são somadas (OR). O
+			    protocolo é compartilhado com o filtro do mapa. */}
+			{!isError && !(isFetching && !data) && (
+				<div ref={evolucaoRef}>
+					<EvolucaoSemanal
+						camada={camada}
+						regioes={regioesSelecionadas}
+						statuses={statuses}
+						cohortes={cohortes}
+						grupos={grupos}
+						hasBolsaFamilia={hasBolsaFamilia}
+						protocoloId={protocoloId}
+						onClearProtocolo={handleClearProtocolo}
+						bypassCache={bypassCache}
+						recorteCamada={recorteCamada}
+						recorteRegiao={recorteRegiao}
+					/>
+				</div>
 			)}
 		</div>
 	);
