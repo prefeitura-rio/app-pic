@@ -187,3 +187,11 @@ async def test_delete_404(client, override_use_cases):
     )
     resp = await client.delete("/api/v2/monitoring/turmas/999")
     assert resp.status_code == 404
+
+
+async def test_delete_403(client, override_use_cases):
+    app.dependency_overrides[get_delete_turma_use_case] = lambda: FakeDelete(
+        error=ForbiddenError("Apenas quem criou a turma pode excluí-la")
+    )
+    resp = await client.delete("/api/v2/monitoring/turmas/12")
+    assert resp.status_code == 403

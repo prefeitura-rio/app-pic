@@ -34,6 +34,8 @@ interface GerenciarTurmasDialogProps {
 	onOpenChange: (open: boolean) => void;
 	turmas: TurmaAcompanhamento[];
 	deletingId?: number | null;
+	/** CPF do usuário atual — só o criador da turma pode excluí-la. */
+	currentUserCpf?: string;
 	onExcluir: (turma: TurmaAcompanhamento) => void;
 }
 
@@ -61,6 +63,7 @@ export function GerenciarTurmasDialog({
 	onOpenChange,
 	turmas,
 	deletingId,
+	currentUserCpf,
 	onExcluir,
 }: GerenciarTurmasDialogProps) {
 	// Geometrias por camada distinta (máx. 5) para os mini-mapas do "Recorte".
@@ -136,40 +139,54 @@ export function GerenciarTurmasDialog({
 											{dataBrasileira(turma.created_at)}
 										</td>
 										<td className="px-3 py-3 text-right align-middle">
-											<AlertDialog>
-												<AlertDialogTrigger asChild>
-													<Button
-														variant="outline"
-														size="sm"
-														className="text-destructive"
-														aria-label={`Excluir turma ${turma.nome}`}
-													>
-														<Trash2 className="mr-1 h-4 w-4" />
-														Excluir
-													</Button>
-												</AlertDialogTrigger>
-												<AlertDialogContent>
-													<AlertDialogHeader>
-														<AlertDialogTitle>Excluir turma?</AlertDialogTitle>
-														<AlertDialogDescription>
-															A turma &quot;{turma.nome}&quot; será
-															excluída. Essa ação não pode ser desfeita.
-														</AlertDialogDescription>
-													</AlertDialogHeader>
-													<AlertDialogFooter>
-														<AlertDialogCancel>Cancelar</AlertDialogCancel>
-														<AlertDialogAction
-															disabled={deletingId === turma.id}
-															onClick={() => onExcluir(turma)}
+											{turma.created_by === currentUserCpf ? (
+												<AlertDialog>
+													<AlertDialogTrigger asChild>
+														<Button
+															variant="outline"
+															size="sm"
+															className="text-destructive"
+															aria-label={`Excluir turma ${turma.nome}`}
 														>
-															{deletingId === turma.id && (
-																<Loader2 className="mr-1 h-4 w-4 animate-spin" />
-															)}
+															<Trash2 className="mr-1 h-4 w-4" />
 															Excluir
-														</AlertDialogAction>
-													</AlertDialogFooter>
-												</AlertDialogContent>
-											</AlertDialog>
+														</Button>
+													</AlertDialogTrigger>
+													<AlertDialogContent>
+														<AlertDialogHeader>
+															<AlertDialogTitle>Excluir turma?</AlertDialogTitle>
+															<AlertDialogDescription>
+																A turma &quot;{turma.nome}&quot; será
+																excluída. Essa ação não pode ser desfeita.
+															</AlertDialogDescription>
+														</AlertDialogHeader>
+														<AlertDialogFooter>
+															<AlertDialogCancel>Cancelar</AlertDialogCancel>
+															<AlertDialogAction
+																disabled={deletingId === turma.id}
+																onClick={() => onExcluir(turma)}
+															>
+																{deletingId === turma.id && (
+																	<Loader2 className="mr-1 h-4 w-4 animate-spin" />
+																)}
+																Excluir
+															</AlertDialogAction>
+														</AlertDialogFooter>
+													</AlertDialogContent>
+												</AlertDialog>
+											) : (
+												<Button
+													variant="outline"
+													size="sm"
+													className="text-destructive"
+													disabled
+													title="Apenas quem criou a turma pode excluí-la"
+													aria-label={`Excluir turma ${turma.nome} (somente o criador)`}
+												>
+													<Trash2 className="mr-1 h-4 w-4" />
+													Excluir
+												</Button>
+											)}
 										</td>
 									</tr>
 								))}

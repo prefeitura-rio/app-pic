@@ -31,6 +31,7 @@ import { CAMADA_ROTULO } from "@/app/components/monitoring/turma-preset";
 import { useDebouncedValue } from "@/app/components/monitoring/useDebouncedValue";
 import { useTurmaGeometrias } from "@/app/components/monitoring/useTurmaGeometrias";
 import { useTurmas } from "@/app/components/monitoring/useTurmas";
+import { useCurrentUserCache } from "@/app/hooks/useCurrentUserCache";
 import type { TurmaAcompanhamento } from "@/app/types";
 
 /** Normaliza texto (minúsculas, sem acentos) para busca. */
@@ -81,6 +82,8 @@ export function TurmasSection({
 	onTurmaExcluida,
 }: TurmasSectionProps) {
 	const queryClient = useQueryClient();
+	const currentUser = useCurrentUserCache();
+	const currentUserCpf = currentUser?.cpf;
 
 	const [criarAberto, setCriarAberto] = useState(false);
 	const [gerenciarAberto, setGerenciarAberto] = useState(false);
@@ -147,8 +150,15 @@ export function TurmasSection({
 				onTurmaExcluida?.(id);
 			}
 		},
-		onError: () => {
-			toast.error("Não foi possível excluir a turma", { id: "turma-delete" });
+		onError: (error: Error) => {
+			const mensagem =
+				error?.message && error.message !== "Error"
+					? error.message
+					: "Não foi possível excluir a turma";
+			toast.error(mensagem, { id: "turma-delete" });
+			// Se a exclusão falhou por permissão/estado desatualizado, recarrega
+			// a lista para refletir a realidade do backend.
+			queryClient.invalidateQueries({ queryKey: ["turmas"] });
 		},
 		onSettled: () => setDeletingId(null),
 	});
@@ -324,6 +334,7 @@ export function TurmasSection({
 											turma={turma}
 											ativo={turma.id === turmaAtivaId}
 											excluindo={deletingId === turma.id}
+											podeExcluir={turma.created_by === currentUserCpf}
 											features={featuresPorCamada.get(turma.camada) ?? []}
 											carregando={
 												!featuresPorCamada.has(turma.camada) &&
@@ -354,6 +365,7 @@ export function TurmasSection({
 					onOpenChange={setGerenciarAberto}
 					turmas={turmas}
 					deletingId={deletingId}
+					currentUserCpf={currentUserCpf}
 					onExcluir={handleExcluir}
 				/>
 
