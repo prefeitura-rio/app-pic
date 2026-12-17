@@ -30,6 +30,8 @@ interface TurmaCardProps {
 	turma: TurmaAcompanhamento;
 	ativo?: boolean;
 	excluindo?: boolean;
+	/** Se o usuário atual pode excluir (é o criador). */
+	podeExcluir: boolean;
 	/** Geometrias da camada da turma para a prévia SVG (vazias até carregar). */
 	features: RegiaoRegularidadeFeature[];
 	/** True enquanto as geometrias da camada ainda não carregaram. */
@@ -42,6 +44,7 @@ export function TurmaCard({
 	turma,
 	ativo = false,
 	excluindo = false,
+	podeExcluir,
 	features,
 	carregando,
 	onVerNoMapa,
@@ -153,41 +156,54 @@ export function TurmaCard({
 						Ver no mapa
 					</Button>
 
-					<AlertDialog>
-						<AlertDialogTrigger asChild>
-							<Button
-								variant="ghost"
-								className="w-full rounded-full"
-								aria-label="Apagar turma de acompanhamento"
-							>
-								<Trash2 className="h-4 w-4" />
-								Excluir turma
-							</Button>
-						</AlertDialogTrigger>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle>
-									Apagar turma de acompanhamento?
-								</AlertDialogTitle>
-								<AlertDialogDescription>
-									A turma &quot;{turma.nome}&quot; será excluída. Essa
-									ação não pode ser desfeita.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel>Cancelar</AlertDialogCancel>
-								<AlertDialogAction
-									disabled={excluindo}
-									onClick={() => onExcluir(turma)}
+					{podeExcluir ? (
+						<AlertDialog>
+							<AlertDialogTrigger asChild>
+								<Button
+									variant="ghost"
+									className="w-full rounded-full"
+									aria-label="Apagar turma de acompanhamento"
 								>
-									{excluindo && (
-										<Loader2 className="mr-1 h-4 w-4 animate-spin" />
-									)}
-									Excluir
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
+									<Trash2 className="h-4 w-4" />
+									Excluir turma
+								</Button>
+							</AlertDialogTrigger>
+							<AlertDialogContent>
+								<AlertDialogHeader>
+									<AlertDialogTitle>
+										Apagar turma de acompanhamento?
+									</AlertDialogTitle>
+									<AlertDialogDescription>
+										A turma &quot;{turma.nome}&quot; será excluída. Essa
+										ação não pode ser desfeita.
+									</AlertDialogDescription>
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel>Cancelar</AlertDialogCancel>
+									<AlertDialogAction
+										disabled={excluindo}
+										onClick={() => onExcluir(turma)}
+									>
+										{excluindo && (
+											<Loader2 className="mr-1 h-4 w-4 animate-spin" />
+										)}
+										Excluir
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
+					) : (
+						<Button
+							variant="ghost"
+							className="w-full rounded-full"
+							disabled
+							title="Apenas quem criou a turma pode excluí-la"
+							aria-label="Excluir turma (somente o criador)"
+						>
+							<Trash2 className="h-4 w-4" />
+							Excluir turma
+						</Button>
+					)}
 				</div>
 			</div>
 		</Card>

@@ -54,12 +54,13 @@ class FakeRepo:
         self.exists = exists
         self.deleted = deleted
         self.created_kwargs = None
+        self.soft_deleted_ids = []
 
     async def list_turmas(self):
         return self.turmas
 
     async def get(self, turma_id):
-        return None
+        return next((t for t in self.turmas if t.id == turma_id), None)
 
     async def exists_nome(self, nome):
         return self.exists
@@ -69,6 +70,7 @@ class FakeRepo:
         return _turma(**kwargs)
 
     async def soft_delete(self, turma_id):
+        self.soft_deleted_ids.append(turma_id)
         return self.deleted
 
 
@@ -174,13 +176,14 @@ async def test_list_turmas_resolve_nome_e_deriva(geometry):
 
 
 async def test_delete_turma_sucesso():
-    repo = FakeRepo(deleted=True)
+    repo = FakeRepo(turmas=[_turma(id=1, created_by="12345678901")])
     use_case = DeleteTurmaUseCase(repository=repo)
     await use_case.execute(_perms(), 1)
+    assert repo.soft_deleted_ids == [1]
 
 
 async def test_delete_turma_inexistente():
-    repo = FakeRepo(deleted=False)
+    repo = FakeRepo()
     use_case = DeleteTurmaUseCase(repository=repo)
     with pytest.raises(NotFoundError):
         await use_case.execute(_perms(), 999)
@@ -193,3 +196,12 @@ async def test_delete_turma_forbidden():
         await use_case.execute(
             _perms(is_super_admin=False, secretarias_acesso=["SME"]), 1
         )
+
+
+async def test_delete_turma_nao_criador_forbidden():
+    # Usuário central (super admin) que NÃO criou a turma → 403, sem exclusão.
+    repo = FakeRepo(turmas=[_turma(id=1, created_by="99999999999")])
+    use_case = DeleteTurmaUseCase(repository=repo)
+    with pytest.raises(ForbiddenError):
+        await use_case.execute(_perms(), 1)
+    assert repo.soft_deleted_ids == []
