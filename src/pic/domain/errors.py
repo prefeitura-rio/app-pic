@@ -12,3 +12,7 @@ class ValidationError(DomainError):
 
 class ForbiddenError(DomainError):
     pass
+
+
+class ConflictError(DomainError):
+    pass

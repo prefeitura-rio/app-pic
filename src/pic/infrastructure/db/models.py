@@ -13,6 +13,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     ARRAY,
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.pic.infrastructure.db.base import Base
@@ -61,7 +63,10 @@ class User(Base):
     # None/"NULL"/absent trio); `{SME,SMS,SMAS}` = full access (replaces the
     # old "TODOS" magic value).
     secretarias_acesso: Mapped[list[str]] = mapped_column(
-        ARRAY(String), nullable=False, default=list, server_default="{}"
+        ARRAY(String).with_variant(JSON, "sqlite"),
+        nullable=False,
+        default=list,
+        server_default="{}",
     )
 
     # "Admin comum": manages a subset of users (own units' subset). Pure app
@@ -170,3 +175,65 @@ class PolicyRow(Base):
         primaryjoin="foreign(PolicyRow.subject) == User.cpf",
         viewonly=True,
     )
+
+
+class TurmaAcompanhamentoRow(Base):
+    """Recorte nomeado da aba Monitoramento (preset persistido de filtros).
+
+    Tabela local (write of record), sem push para o data-proxy — diferente de
+    ``policy``, não há espelho externo. ``regioes`` é obrigatório (>= 1 item
+    ``{"id", "nome"}``): ``id`` é a chave estável (id oficial da camada) e
+    ``nome`` é rótulo snapshot. Grupos/status/período são refinamentos
+    opcionais (vazio = "todos"). Exclusão lógica via ``deleted_at``.
+    """
+
+    __tablename__ = "turma_acompanhamento"
+
+    # `.with_variant(Integer, "sqlite")` pelo mesmo motivo de `PolicyRow.id`.
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    )
+    nome: Mapped[str] = mapped_column(String(120), nullable=False)
+    camada: Mapped[str] = mapped_column(String(10), nullable=False, default="bairro")
+
+    # Obrigatório (>= 1 região). `id` é a chave; `nome` é rótulo snapshot.
+    regioes: Mapped[list[dict]] = mapped_column(
+        JSONB().with_variant(JSON, "sqlite"), nullable=False
+    )
+    grupos: Mapped[list[str]] = mapped_column(
+        ARRAY(String).with_variant(JSON, "sqlite"),
+        nullable=False,
+        default=list,
+        server_default="{}",
+    )
+    status: Mapped[list[str]] = mapped_column(
+        ARRAY(String).with_variant(JSON, "sqlite"),
+        nullable=False,
+        default=list,
+        server_default="{}",
+    )
+    # Meses de ingresso selecionados (ex.: ["2026-02-01", "2026-03-01"]).
+    cohortes: Mapped[list[str]] = mapped_column(
+        ARRAY(String).with_variant(JSON, "sqlite"),
+        nullable=False,
+        default=list,
+        server_default="{}",
+    )
+
+    created_by: Mapped[str] = mapped_column(
+        String, ForeignKey(User.cpf), nullable=False
+    )
+    updated_by: Mapped[str | None] = mapped_column(String)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

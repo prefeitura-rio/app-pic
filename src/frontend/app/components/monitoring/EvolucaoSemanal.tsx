@@ -78,6 +78,9 @@ interface EvolucaoSemanalProps {
 	protocoloId: string;
 	onClearProtocolo: () => void;
 	bypassCache: boolean;
+	/** Recorte territorial da turma ativa (camada de origem + ids). */
+	recorteCamada?: CamadaTerritorial | null;
+	recorteRegiao?: string[];
 }
 
 interface ProtocolRange {
@@ -133,6 +136,8 @@ export const EvolucaoSemanal = memo(function EvolucaoSemanal({
 	protocoloId,
 	onClearProtocolo,
 	bypassCache,
+	recorteCamada,
+	recorteRegiao,
 }: EvolucaoSemanalProps) {
 	const [range, setRange] = useState<ProtocolRange>(rangeInicial);
 
@@ -159,8 +164,12 @@ export const EvolucaoSemanal = memo(function EvolucaoSemanal({
 			// resultado nem entra na chave (evita refetch/cache duplicados).
 			camada: regioes.length > 0 ? camada : undefined,
 			regioes: regioes.length > 0 ? regioes : undefined,
+			// Recorte da turma: restringe a série aos participantes da turma.
+			recorteCamada: recorteCamada ?? undefined,
+			recorteRegiao:
+				recorteRegiao && recorteRegiao.length > 0 ? recorteRegiao : undefined,
 		}),
-		[statuses, cohortes, grupos, hasBolsaFamilia, camada, regioes],
+		[statuses, cohortes, grupos, hasBolsaFamilia, camada, regioes, recorteCamada, recorteRegiao],
 	);
 
 	const {
@@ -179,6 +188,8 @@ export const EvolucaoSemanal = memo(function EvolucaoSemanal({
 			hasBolsaFamilia,
 			protocoloSerieId,
 			bypassCache,
+			recorteCamada ?? undefined,
+			recorteRegiao ?? [],
 		],
 		queryFn: ({ signal }) =>
 			apiService.getMonitoringSeries(
@@ -372,7 +383,9 @@ export const EvolucaoSemanal = memo(function EvolucaoSemanal({
 							title={regioes.join(", ")}
 						>
 							{regioes.length === 0
-								? "Cidade inteira"
+								? recorteRegiao && recorteRegiao.length > 0
+									? "Turma"
+									: "Cidade inteira"
 								: regioes.length <= 2
 									? regioes.join(" + ")
 									: `${regioes.length} regiões`}
