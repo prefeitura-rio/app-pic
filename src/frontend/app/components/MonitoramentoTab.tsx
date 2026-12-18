@@ -388,6 +388,21 @@ export const MonitoramentoTab = () => {
 		return () => clearTimeout(timer);
 	}, [isFetching]);
 
+	// O MapLibre baixa o style (CartoCDN) e inicializa o WebGL de forma
+	// assíncrona: entre o card/filtros aparecerem e o primeiro frame do mapa
+	// ser desenhado há um vão em branco. `mapaPronto` só vira true no primeiro
+	// `onIdle` (style + tiles + primeiro frame prontos); `onError`/timeout
+	// liberam o overlay para o mapa não travar em branco indefinidamente.
+	const [mapaPronto, setMapaPronto] = useState(false);
+	const [mapaErro, setMapaErro] = useState(false);
+	useEffect(() => {
+		if (mapaPronto) {
+			return;
+		}
+		const timer = setTimeout(() => setMapaPronto(true), 10000);
+		return () => clearTimeout(timer);
+	}, [mapaPronto]);
+
 	// Chaves das regiões que pertencem à turma na camada EXIBIDA — o backend
 	// marca `in_turma` por feature (mesma camada: pelos ids; outra camada:
 	// pela presença de participantes do recorte). Substitui o cálculo local
@@ -1056,7 +1071,7 @@ export const MonitoramentoTab = () => {
 
 								<div
 									ref={mapContainerRef}
-									aria-busy={mostrarLoadingMapa}
+									aria-busy={!mapaPronto || mostrarLoadingMapa}
 									className="relative h-[420px] w-full rounded-lg overflow-hidden border-2 md:h-[600px]"
 									// Sair do mapa (ex.: para os cards abaixo) limpa o
 									// hover — sem borda branca pendurada na região.
@@ -1085,10 +1100,31 @@ export const MonitoramentoTab = () => {
 										<MapGL
 											mapStyle="https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
 											attributionControl={false}
+											onIdle={() => setMapaPronto(true)}
+											onError={() => {
+												setMapaErro(true);
+												setMapaPronto(true);
+											}}
 										/>
 									</DeckGL>
 
-									{mostrarLoadingMapa && (
+									{!mapaPronto && (
+										<div
+											role="status"
+											aria-live="polite"
+											className="absolute inset-0 z-20 overflow-hidden"
+										>
+											<Skeleton className="h-full w-full rounded-none" />
+											<div className="absolute inset-0 flex items-center justify-center">
+												<span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+													<Loader2 className="h-4 w-4 animate-spin" />
+													Carregando mapa…
+												</span>
+											</div>
+										</div>
+									)}
+
+									{mostrarLoadingMapa && mapaPronto && (
 										<div
 											role="status"
 											aria-live="polite"
@@ -1101,6 +1137,13 @@ export const MonitoramentoTab = () => {
 										</div>
 									)}
 								</div>
+
+								{mapaErro && (
+									<p className="mt-3 text-xs text-amber-600 dark:text-amber-400">
+										Não foi possível carregar o mapa de fundo. Os
+										filtros e a legenda continuam disponíveis.
+									</p>
+								)}
 
 								{/* Legenda — mesma escala de cores do mapa */}
 								<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
