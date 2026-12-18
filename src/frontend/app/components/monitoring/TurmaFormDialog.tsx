@@ -154,6 +154,7 @@ export function TurmaFormDialog({
 		setStatus([]);
 		setCohortes([]);
 		setSelecionadas([]);
+		setBuscaRegiao("");
 	};
 
 	const handleOpenChange = (next: boolean) => {
@@ -167,7 +168,7 @@ export function TurmaFormDialog({
 	const filtrosDebounced = useDebouncedValue(filtros, 400);
 	const buscaRegiaoDebounced = useDebouncedValue(buscaRegiao, 250);
 
-	const { data, isPending } = useQuery({
+	const { data, isPending, isError, refetch } = useQuery({
 		queryKey: [
 			"turmaPreview",
 			camada,
@@ -288,7 +289,7 @@ export function TurmaFormDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="flex h-[min(760px,90dvh)] max-w-5xl flex-col overflow-hidden">
+			<DialogContent className="flex max-h-[min(760px,90dvh)] max-w-5xl flex-col overflow-hidden">
 				<DialogHeader className="shrink-0">
 					<DialogTitle>Criar turma de acompanhamento</DialogTitle>
 					<DialogDescription>
@@ -296,9 +297,9 @@ export function TurmaFormDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				<div className="grid min-h-0 flex-1 gap-6 md:grid-cols-[1fr_400px]">
+				<div className="grid min-h-0 flex-1 gap-6 overflow-y-auto md:grid-cols-[1fr_400px]">
 					{/* Coluna esquerda: formulário e seleção de regiões */}
-					<div className="flex min-h-0 flex-col space-y-4">
+					<div className="flex flex-col space-y-3">
 						<div className="space-y-1.5">
 							<Label htmlFor="turma-nome">Nome da turma</Label>
 							<Input
@@ -363,7 +364,7 @@ export function TurmaFormDialog({
 						</div>
 
 						{/* Bloco de regiões com alturas fixas — não muda o tamanho do modal */}
-						<div className="flex min-h-0 flex-1 flex-col space-y-2">
+						<div className="flex flex-col space-y-2">
 							<Label>Regiões</Label>
 
 							{/* Busca de regiões */}
@@ -411,11 +412,25 @@ export function TurmaFormDialog({
 							</div>
 
 							{/* Lista com checkbox — rola internamente */}
-							<div className="min-h-0 flex-1 overflow-y-auto rounded-md border">
+							<div className="h-56 overflow-y-auto rounded-md border">
 								{isPending ? (
 									<p className="p-3 text-sm text-muted-foreground">
 										Carregando regiões…
 									</p>
+								) : isError ? (
+									<div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
+										<p className="text-sm text-muted-foreground">
+											Não foi possível carregar as regiões.
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => refetch()}
+										>
+											Tentar novamente
+										</Button>
+									</div>
 								) : featuresFiltradas.length === 0 ? (
 									<p className="p-3 text-sm text-muted-foreground">
 										{buscaRegiaoDebounced.trim()
