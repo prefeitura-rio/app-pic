@@ -12,6 +12,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-light: var(--primary-light);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -113,6 +114,12 @@
 
   --radius: 0.75rem;
 
+  /* Mini-mapas SVG (cards/tabela) — cores do mapa base e da seleção */
+  --mapa-base: #e4e4e7;
+  --mapa-base-stroke: #d4d4d8;
+  --mapa-selecao: #0059b2;
+  --mapa-selecao-stroke: #004080;
+
   /* Gradients */
   --gradient-primary: linear-gradient(135deg, hsl(210 100% 20%), hsl(210 100% 35%));
   --gradient-accent: linear-gradient(135deg, hsl(48 100% 50%), hsl(38 100% 50%));
@@ -131,6 +138,29 @@
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
+@utility scrollbar-turmas {
+  /* Firefox e Chromium recente (scrollbar-width/color sobrescrevem o WebKit). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--primary);
+  }
+}
+
 .dark {
   /* Modern Dark Mode - Inspirado em GitHub Dark, VS Code Dark+ */
 
@@ -147,6 +177,7 @@
   /* Primary: Azul suave e elegante para dark mode */
   --primary: hsl(212 92% 50%);           /* Azul médio suave, menos saturado */
   --primary-foreground: hsl(0 0% 100%);
+  --primary-light: hsl(212 92% 55%);     /* Tom claro do primary (botões/mapa) */
 
   /* Secondary: Cinza médio com contraste */
   --secondary: hsl(220 20% 40%);         /* Cinza médio para botões secundários - bem mais claro para contraste visível */
@@ -185,6 +216,12 @@
   --border: hsl(220 15% 25%);            /* Bordas mais visíveis */
   --input: hsl(220 15% 18%);             /* Input background */
   --ring: hsl(212 92% 50%);              /* Focus ring combinando com primary */
+
+  /* Mini-mapas SVG (cards/tabela) — dark */
+  --mapa-base: hsl(220 12% 26%);
+  --mapa-base-stroke: hsl(220 12% 33%);
+  --mapa-selecao: hsl(212 92% 55%);
+  --mapa-selecao-stroke: hsl(212 92% 45%);
 
   /* Loading Overlay Settings - Para ajustar globalmente */
   --loading-overlay-bg: rgba(0, 0, 0, 0.5);  /* Cor e opacidade do fundo */

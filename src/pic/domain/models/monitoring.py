@@ -34,6 +34,13 @@ class MonitoringFilters(BaseModel):
     has_bolsa_familia: bool | None = None
     camada: str | None = None
     regiao: list[str] | None = None
+    # Recorte territorial de uma turma (camada de ORIGEM + valores RAW das
+    # regiões naquela coluna). Restringe os participantes ANTES do agrupamento
+    # da ``camada`` — permite ver "a mesma turma" em qualquer camada exibida.
+    # ``recorte_regiao`` guarda os valores RAW resolvidos pelo use case a
+    # partir dos ids persistidos na turma (via ``resolve_regiao_ids``).
+    recorte_camada: str | None = None
+    recorte_regiao: list[str] | None = None
 
 
 class ProtocolWeekRow(BaseModel):

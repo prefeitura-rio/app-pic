@@ -420,3 +420,39 @@ class TestTerritorial:
             None,
             True,
         )
+
+    @pytest.mark.asyncio
+    async def test_recorte_resolves_ids_to_raw(self):
+        """Recorte da turma: ids da camada de origem → valores RAW antes da
+        consulta à tabela semanal (mantendo demais filtros)."""
+        uc, repo, geo = _make_series_uc(
+            rows=[_protocol_row("2026-10-26", "Ativo", 5, 0)]
+        )
+        geo.resolve_regiao_ids = AsyncMock(return_value=["3ª Rio Comprido"])
+
+        await uc.execute(
+            protocolo_id="x",
+            filters=MonitoringFilters(recorte_camada="ra", recorte_regiao=["3"]),
+            permissions=_permissions(),
+        )
+
+        geo.resolve_regiao_ids.assert_awaited_once_with("ra", ["3"], None)
+        effective = repo.fetch_protocol_series.call_args.args[1]
+        assert effective.recorte_camada == "ra"
+        assert effective.recorte_regiao == ["3ª Rio Comprido"]
+
+    @pytest.mark.asyncio
+    async def test_recorte_sem_raw_retorna_vazio_sem_consultar_semanal(self):
+        """Recorte cujos ids não resolvem (região sem participantes) → série
+        vazia, sem tocar a tabela semanal."""
+        uc, repo, geo = _make_series_uc(rows=[])
+        geo.resolve_regiao_ids = AsyncMock(return_value=[])
+
+        out = await uc.execute(
+            protocolo_id="x",
+            filters=MonitoringFilters(recorte_camada="ra", recorte_regiao=["999"]),
+            permissions=_permissions(),
+        )
+
+        assert out.series == []
+        repo.fetch_protocol_series.assert_not_awaited()

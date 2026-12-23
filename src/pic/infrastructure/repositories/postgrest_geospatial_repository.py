@@ -49,8 +49,15 @@ from src.pic.domain.models.geospatial import (
     RegiaoProtocoloAggregate,
     RegiaoRegularidadeResumo,
 )
-from src.pic.domain.models.territorio import CAMADA_COLUMN
+from src.pic.domain.models.territorio import (
+    CAMADA_COLUMN,
+    GEOMETRIA_SOURCES,
+    NORMALIZERS,
+)
 from src.pic.infrastructure.postgrest_client.client import PostgrestClient
+from src.pic.infrastructure.repositories.geometrias_estaticas_repository import (
+    fetch_geometria_estatica,
+)
 from src.utils.log import logger
 
 # ---------------------------------------------------------------------------
@@ -88,6 +95,7 @@ _REGULARIDADE_CACHE_PREFIX = "geospatial_regularidade:v3:"
 _PROTOCOLOS_CACHE_PREFIX = "geospatial_protocolos:v1:"
 _PROTOCOLOS_REGIAO_CACHE_PREFIX = "geospatial_protocolos_regiao:v1:"
 _PROTOCOLO_GERAL_CACHE_PREFIX = "geospatial_protocolo_geral:v1:"
+_COLUMN_VOCAB_PREFIX = "geospatial_column_vocab:"
 
 # Columns that map to each filter-option field name
 _FIELD_COLUMN: dict[str, str] = {
@@ -138,6 +146,8 @@ def _make_regularidade_cache_key(
     protocolo_id: str | None = None,
     grupo: list[str] | None = None,
     has_bolsa_familia: bool | None = None,
+    recorte_camada: str | None = None,
+    recorte_regiao: list[str] | None = None,
 ) -> str:
     """Cache key por camada + usuário + filtros: a RLS e os filtros mudam o resultado."""
     payload = json.dumps(
@@ -149,6 +159,8 @@ def _make_regularidade_cache_key(
             "protocolo_id": protocolo_id,
             "grupo": sorted(grupo) if grupo else None,
             "has_bolsa_familia": has_bolsa_familia,
+            "recorte_camada": recorte_camada,
+            "recorte_regiao": sorted(recorte_regiao) if recorte_regiao else None,
         },
         sort_keys=True,
         default=str,
@@ -330,6 +342,8 @@ class PostgrestGeospatialRepository(IGeospatialRepository):
         protocolo_id: str | None = None,
         grupo: list[str] | None = None,
         has_bolsa_familia: bool | None = None,
+        recorte_camada: str | None = None,
+        recorte_regiao: list[str] | None = None,
     ) -> list[CamadaRegularidadeAggregate]:
         """Agrega participantes regulares/irregulares por região da camada.
 
@@ -371,12 +385,21 @@ class PostgrestGeospatialRepository(IGeospatialRepository):
             protocolo_id,
             grupo,
             has_bolsa_familia,
+            recorte_camada,
+            recorte_regiao,
         )
 
         if not bypass_cache:
             cached = await self._get_regularidade_from_cache(cache_key)
             if cached is not None:
                 return cached
+
+        # Recorte territorial (turma): restringe os participantes pela coluna
+        # da camada de ORIGEM antes do GROUP BY da camada exibida. Com lista
+        # vazia (nenhum id resolveu para RAW), não há participantes → agregado
+        # vazio, sem consultar o PostgREST.
+        if recorte_camada is not None and not recorte_regiao:
+            return []
 
         if protocolo_id:
             table = _PROTOCOLOS_TABLE
@@ -407,6 +430,13 @@ class PostgrestGeospatialRepository(IGeospatialRepository):
                 query = query.in_("pic_grupo", grupo)
             if has_bolsa_familia is not None:
                 query = query.eq("has_bolsa_familia", has_bolsa_familia)
+            if recorte_camada is not None and recorte_regiao:
+                recorte_column = CAMADA_COLUMN.get(recorte_camada)
+                if recorte_column is None:
+                    raise ValueError(
+                        f"Camada territorial desconhecida: {recorte_camada!r}"
+                    )
+                query = query.in_(recorte_column, recorte_regiao)
             resp = await query.execute()
 
         rows: list[dict] = resp.data or []
@@ -733,6 +763,93 @@ class PostgrestGeospatialRepository(IGeospatialRepository):
             subprefeituras=field_options.get("subprefeituras", []),
             nomes=field_options.get("nomes", []),
         )
+
+    # ------------------------------------------------------------------
+    # IGeospatialRepository — recorte territorial (ids oficiais → RAW)
+    # ------------------------------------------------------------------
+
+    async def resolve_regiao_ids(
+        self,
+        camada: str,
+        ids: list[str],
+        user_token: str | None = None,
+        bypass_cache: bool = False,
+    ) -> list[str]:
+        """Ids oficiais da camada → valores RAW da coluna no consolidado.
+
+        Passo 1: id → nome oficial pelos GeoJSONs estáticos (cache em
+        memória). Passo 2: normaliza os nomes e cruza com o vocabulário
+        distinto da coluna (cache Redis 30 min) para achar o valor RAW.
+        Ids sem RAW (região sem participantes no consolidado) são omitidos.
+        """
+        if camada not in GEOMETRIA_SOURCES:
+            raise ValueError(f"Camada territorial desconhecida: {camada!r}")
+        id_field = GEOMETRIA_SOURCES[camada]["id_field"]
+        nome_field = GEOMETRIA_SOURCES[camada]["nome_field"]
+        normalize = NORMALIZERS[camada]
+
+        geometrias = fetch_geometria_estatica(camada)
+        id_para_nome: dict[str, str] = {}
+        for feature in geometrias:
+            props = feature.get("properties", {})
+            raw_id = props.get(id_field)
+            if raw_id is None:
+                continue
+            id_para_nome[str(raw_id)] = props.get(nome_field) or str(raw_id)
+
+        nomes = {
+            normalize(id_para_nome.get(str(i)))
+            for i in ids
+            if str(i) in id_para_nome
+        }
+        nomes.discard("")
+        if not nomes:
+            return []
+
+        column = CAMADA_COLUMN[camada]
+        raw_values = await self._fetch_column_vocabulary(column, user_token)
+        return sorted({raw for raw in raw_values if normalize(raw) in nomes})
+
+    async def _fetch_column_vocabulary(
+        self, column: str, user_token: str | None
+    ) -> list[str]:
+        """Valores RAW distintos (não nulos) de uma coluna do consolidado.
+
+        Cache Redis (30 min) por coluna: a geografia não muda entre deploys e
+        a consulta é um GROUP BY barato no consolidado.
+        """
+        cache_key = _COLUMN_VOCAB_PREFIX + column
+        if self._redis is not None:
+            try:
+                raw = await self._redis.get(cache_key)
+                if raw is not None:
+                    return json.loads(raw)
+            except Exception as exc:
+                logger.warning(
+                    f"[geospatial] column vocab cache read error (ignoring): {exc}"
+                )
+
+        async with self._client.with_user_token(user_token):
+            query = self._client.table(_BAIRROS_TABLE).select(f"{column},count()")
+            query = query.not_.is_(column, "null")
+            resp = await query.execute()
+
+        values = sorted(
+            {
+                str(row[column])
+                for row in (resp.data or [])
+                if row.get(column) is not None
+            }
+        )
+
+        if self._redis is not None:
+            try:
+                await self._redis.set(cache_key, json.dumps(values), ex=_CACHE_TTL)
+            except Exception as exc:
+                logger.warning(
+                    f"[geospatial] column vocab cache write error (ignoring): {exc}"
+                )
+        return values
 
     # ------------------------------------------------------------------
     # Internal: rolling-window concurrent page fetcher

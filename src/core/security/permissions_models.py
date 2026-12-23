@@ -84,6 +84,16 @@ class UserPermissions(BaseModel):
         """Super admins have full access to all data"""
         return self.is_super_admin
 
+    def has_central_access(self) -> bool:
+        """Acesso de nível central (governança: CompStat Social / turmas).
+
+        Verdadeiro para super admin ou quem tem as 3 secretarias
+        (SME, SMS, SMAS). Usa SEMPRE ``secretarias_acesso`` — nunca o shim
+        ``secretaria_acesso``, que devolve ``"TODOS"`` (permissivo) para
+        combinações de 2 de 3 secretarias.
+        """
+        return self.is_super_admin or set(self.secretarias_acesso) >= _ALL_SECRETARIAS
+
     def protocol_secretarias_filter(self) -> list[str] | None:
         """Filtro de ``protocolo_secretaria`` nas consultas de protocolo.
 

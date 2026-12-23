@@ -211,6 +211,21 @@ async def get_regularidade_por_camada(
             "(has_bolsa_familia=eq) — ex.: has_bolsa_familia=true"
         ),
     ),
+    recorte_camada: Literal["bairro", "ra", "cas", "cre", "ap"] | None = Query(
+        None,
+        description=(
+            "Camada de ORIGEM de um recorte territorial (turma). Combinado com "
+            "recorte_regiao, restringe os participantes ANTES do GROUP BY da "
+            "camada exibida — permite ver a mesma turma em qualquer camada."
+        ),
+    ),
+    recorte_regiao: list[str] | None = Query(
+        None,
+        description=(
+            "Ids oficiais das regiões do recorte (turma) na camada de origem. "
+            "Repita o parâmetro para várias regiões."
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Security(security),
     data_proxy_token: str | None = Header(
         None,
@@ -249,6 +264,8 @@ async def get_regularidade_por_camada(
             protocolo_id=protocolo_id,
             grupo=list(grupo) if grupo else None,
             has_bolsa_familia=has_bolsa_familia,
+            recorte_camada=recorte_camada,
+            recorte_regiao=list(recorte_regiao) if recorte_regiao else None,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e

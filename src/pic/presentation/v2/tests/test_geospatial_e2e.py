@@ -111,6 +111,8 @@ class FakeRegularidadeUseCase:
         protocolo_id=None,
         grupo=None,
         has_bolsa_familia=None,
+        recorte_camada=None,
+        recorte_regiao=None,
     ):
         self.received = {
             "camada": camada,
@@ -122,6 +124,8 @@ class FakeRegularidadeUseCase:
             "protocolo_id": protocolo_id,
             "grupo": grupo,
             "has_bolsa_familia": has_bolsa_familia,
+            "recorte_camada": recorte_camada,
+            "recorte_regiao": recorte_regiao,
         }
         if self.error:
             raise self.error

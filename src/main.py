@@ -25,6 +25,7 @@ from src.pic.presentation.v2.filters import router as v2_filters_router
 from src.pic.presentation.v2.geospatial import router as v2_geospatial_router
 from src.pic.presentation.v2.monitoring import router as v2_monitoring_router
 from src.pic.presentation.v2.participants import router as v2_participants_router
+from src.pic.presentation.v2.turmas import router as v2_turmas_router
 from src.utils.log import logger
 
 
@@ -150,5 +151,6 @@ app.include_router(v2_admin_router, prefix="/api/v2")
 app.include_router(v2_geospatial_router, prefix="/api/v2")
 app.include_router(v2_monitoring_router, prefix="/api/v2")
 app.include_router(v2_atualizacoes_router, prefix="/api/v2")
+app.include_router(v2_turmas_router, prefix="/api/v2")
 if DEBUG_ENDPOINT_ENABLED:
     app.include_router(v2_debug_router, prefix="/api/v2")
